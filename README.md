@@ -1,23 +1,22 @@
 # backmarket-monitor
 
-Vigila en backmarket.es el iPhone 16 Pro de 128 GB en estado Excelente o Prémium con batería nueva por menos de 650 €. Cada hora (±10 %) abre Chrome fuera de la pantalla y lee el precio de cada variante. Si alguna cumple, avisa por Telegram y con una notificación de macOS.
+Vigila en backmarket.es el iPhone 16 Pro de 128 GB en estado Excelente o Prémium con batería nueva por menos de 650 €. Cada hora (±10 %) abre Chrome fuera de la pantalla y lee el precio de cada variante. Si alguna cumple, avisa por Telegram.
 
 ## Uso
 
-Funciona como un servicio de launchd (`~/Library/LaunchAgents/com.alorle.backmarket-monitor.plist`). Arranca al iniciar sesión y se reinicia si falla.
+Se despliega en alvi-server con el rol `alorle.home.backmarket_monitor` de homestack. Cada push a `main` pasa los tests y publica `ghcr.io/alorle/backmarket-monitor:latest` (solo linux/amd64: Google Chrome no tiene build de Linux para arm64). La imagen ejecuta Chrome con interfaz sobre una pantalla virtual Xvfb, porque Back Market bloquea Chrome en modo headless.
 
-- Ver el log: `tail -f monitor.log`
-- Parar: `launchctl bootout gui/$(id -u)/com.alorle.backmarket-monitor`
-- Arrancar o reiniciar después de un cambio: ejecuta el comando de parar y después `launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.alorle.backmarket-monitor.plist`
+- Ver el log en alvi-server: `podman logs -f backmarket-monitor` (usuario `services`).
+- En local: `node --env-file-if-exists=.env monitor.mjs`. No lo ejecutes a la vez que el servidor: las dos copias comparten IP y Cloudflare acaba bloqueándola.
 - Tests: `npm test`
 
 ## Telegram
 
-Rellena `TELEGRAM_BOT_TOKEN` y `TELEGRAM_CHAT_ID` en `.env` y reinicia el servicio. Sin token, solo hay notificaciones de macOS.
+`TELEGRAM_BOT_TOKEN` y `TELEGRAM_CHAT_ID` llegan por variables de entorno (en alvi-server, desde el vault de homestack). `TELEGRAM_CHAT_ID` es el ID de tu chat con el bot, no el del bot. Sin token, el monitor solo escribe en el log (y en macOS lanza una notificación).
 
 ## Configuración
 
-Variables de entorno (en `.env`):
+Variables de entorno:
 
 - `MAX_PRICE` (650): precio máximo estricto, después de aplicar el mejor código promocional de la página.
 - `INTERVAL_MINUTES` (60): minutos entre comprobaciones.
@@ -37,5 +36,5 @@ Si Cloudflare bloquea el acceso, el monitor duplica la espera en cada fallo, has
 
 - La página de producto de Back Market lleva en el payload de Nuxt (`pp-pickers`) la oferta seleccionada: `selectedOffer` con precio, estado (`grade`: 9 Prémium, 10 Excelente, 11 Muy bueno, 12 Correcto) y tipo de oferta (`offerType` 7 = batería nueva).
 - Al arrancar descubre las variantes de 128 GB (color × tipo de SIM). En cada ciclo carga una página por variante, `/p/gb/<productId>?l=10&offerType=7`; esa página también da el precio de Prémium con batería nueva, si existe. Acepta la oferta solo si `selectedOffer` es de batería nueva, del estado pedido y por debajo del precio. Si la variante no existe, la web muestra otra y el filtro la descarta.
-- `seen.json` guarda las ofertas ya notificadas: solo vuelve a avisar si el precio baja.
-- `.profile/` es el perfil de Chrome; conserva las cookies que pasan la verificación anti-bot de Back Market. En modo headless la web bloquea el acceso.
+- `$DATA_DIR/seen.json` guarda las ofertas ya notificadas: solo vuelve a avisar si el precio baja.
+- `$DATA_DIR/.profile/` es el perfil de Chrome; conserva las cookies que pasan la verificación anti-bot de Back Market. 
