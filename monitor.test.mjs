@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { isMatch, bestPromo, effectivePrice, alertText } from './monitor.mjs';
+import { isMatch, bestPromo, effectivePrice, alertText, observations } from './monitor.mjs';
 
 const criteria = { maxPrice: 650, grades: [10, 9] };
 const offer = (grade, offerType, amount) => ({ grade: { value: grade }, offerType: { value: offerType }, price: { amount } });
@@ -53,4 +53,22 @@ test('alert text lists the deal one field per line', () => {
     ].join('\n'),
   );
   assert.ok(!alertText({ ...o, promo: null, offer: {} }, '128 GB').includes('🏷️'));
+});
+
+test('observations label each grade item by its own variant and skip unknown ones', () => {
+  const variants = new Map([
+    ['white', { color: 'Titanio blanco', sim: 'eSIM' }],
+    ['desert', { color: 'Titanio color desierto', sim: 'eSIM' }],
+  ]);
+  const item = (label, productId, offerType, amount) => ({ label, productId, price: { amount }, parameters: { specialOfferType: { value: offerType } } });
+  const rows = observations(
+    [item('Excelente', 'white', 7, '799.00'), item('Prémium', 'desert', 0, '735.00'), item('Correcto', 'other-storage', 7, '700.00'), { label: 'Muy bueno', productId: 'white', price: null }],
+    variants,
+    '5% extra - código REGALO5',
+    '2026-12-13T12:00:00.000Z',
+  );
+  assert.deepEqual(rows, [
+    { t: '2026-12-13T12:00:00.000Z', color: 'Titanio blanco', sim: 'eSIM', grade: 'Excelente', battery: true, price: 799, finalPrice: 759.05, code: 'REGALO5' },
+    { t: '2026-12-13T12:00:00.000Z', color: 'Titanio color desierto', sim: 'eSIM', grade: 'Prémium', battery: false, price: 735, finalPrice: 698.25, code: 'REGALO5' },
+  ]);
 });

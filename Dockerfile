@@ -14,8 +14,10 @@ RUN npm ci --omit=dev --no-audit --no-fund \
  && rm -rf /var/lib/apt/lists/*
 
 COPY monitor.mjs ./
+COPY web/ web/
 
-ENV DATA_DIR=/data HOME=/tmp NODE_ENV=production
+ENV DATA_DIR=/data HOME=/tmp NODE_ENV=production PORT=8080
+EXPOSE 8080
 USER node
 VOLUME /data
 

@@ -1,6 +1,7 @@
 import { chromium } from 'playwright';
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
+import http from 'node:http';
 
 const config = {
   seedUrl: 'https://www.backmarket.es/es-es/p/iphone-16-pro',
@@ -13,6 +14,7 @@ const config = {
   intervalMinutes: Number(process.env.INTERVAL_MINUTES ?? 60),
   maxBackoffMinutes: 8 * 60,
   pageDelaySeconds: [5, 15],
+  port: Number(process.env.PORT ?? 8080),
   telegram: { token: process.env.TELEGRAM_BOT_TOKEN, chatId: process.env.TELEGRAM_CHAT_ID },
 };
 
@@ -20,6 +22,8 @@ const NEW_BATTERY = 7;
 const dataDir = process.env.DATA_DIR ?? new URL('.', import.meta.url).pathname;
 const profileDir = `${dataDir}/.profile`;
 const seenFile = `${dataDir}/seen.json`;
+const pricesFile = `${dataDir}/prices.jsonl`;
+const webFile = new URL('./web/index.html', import.meta.url).pathname;
 
 export function bestPromo(pageText, price) {
   const promos = [];
@@ -46,6 +50,25 @@ export function alertText(o, storage) {
   lines.push(`⭐ ${o.grade}`, '🔋 Batería nueva', `🎨 ${o.color}`, `📶 ${o.sim}`);
   if (o.offer.merchant?.company) lines.push(`🏪 ${o.offer.merchant.company}`);
   return lines.join('\n');
+}
+
+// The grade picker lists every grade's price for the variant it links to, so one page gives several series.
+export function observations(gradeItems, variants, pageText, t) {
+  return gradeItems
+    .filter((g) => g.price && variants.has(g.productId))
+    .map((g) => {
+      const price = Number(g.price.amount);
+      const promo = bestPromo(pageText, price);
+      return {
+        t,
+        ...variants.get(g.productId),
+        grade: g.label,
+        battery: g.parameters.specialOfferType.value === NEW_BATTERY,
+        price,
+        finalPrice: Math.round((price - (promo?.discount ?? 0)) * 100) / 100,
+        code: promo?.code ?? null,
+      };
+    });
 }
 
 export function isMatch(offer, finalPrice, { maxPrice, grades }) {
@@ -83,20 +106,23 @@ async function discoverVariants(page) {
   const seed = await readPage(page, config.seedUrl);
   const storageId = seed.items.storage.find((i) => i.label === config.storage).productId;
   const base = await readPage(page, productUrl(storageId));
-  const variants = new Set();
+  const variants = new Map();
   for (const sim of base.items.dual_sim.filter((s) => !config.excludedSims.includes(s.label))) {
     const simPage = await readPage(page, productUrl(sim.productId));
-    for (const color of simPage.items.color) variants.add(color.productId);
+    for (const color of simPage.items.color) variants.set(color.productId, { color: color.label, sim: sim.label });
   }
-  return [...variants];
+  return variants;
 }
 
 // One page per variant: the Excelente + new battery page also lists the other grades with new battery.
 async function check(page, variants) {
   const offers = [];
-  for (const productId of variants) {
+  const seenSeries = new Map();
+  const t = new Date().toISOString();
+  for (const productId of variants.keys()) {
     const url = productUrl(productId, batteryQuery(10));
     const { isOutOfStock, offer, selected, items, text } = await readPage(page, url);
+    for (const o of observations(items.grades, variants, text, t)) seenSeries.set(`${o.color}|${o.sim}|${o.grade}|${o.battery}`, o);
     // The site can fall back to a sibling variant: keep only what it actually shows.
     if (isOutOfStock || !offer || selected.storage !== config.storage || config.excludedSims.includes(selected.dual_sim)) continue;
     const variant = `${selected.color} · ${selected.dual_sim}`;
@@ -109,7 +135,29 @@ async function check(page, variants) {
       offers.push({ ...fields, id: `${premium.productId}-9`, url: premiumUrl, offer: premiumOffer, grade: 'Prémium', label: `Prémium · ${variant} · NEW_BATTERY` });
     }
   }
+  fs.appendFileSync(pricesFile, [...seenSeries.values()].map((o) => `${JSON.stringify(o)}\n`).join(''));
   return offers;
+}
+
+export function startServer() {
+  http
+    .createServer((req, res) => {
+      const path = new URL(req.url, 'http://localhost').pathname;
+      if (path === '/health') return res.end('ok');
+      if (path === '/prices.jsonl') {
+        res.setHeader('content-type', 'application/x-ndjson; charset=utf-8');
+        // shortcut: the page downloads the whole history, fine for months of hourly checks; aggregate server-side if it grows past a few MB.
+        if (!fs.existsSync(pricesFile)) return res.end('');
+        return fs.createReadStream(pricesFile).pipe(res);
+      }
+      if (path === '/') {
+        res.setHeader('content-type', 'text/html; charset=utf-8');
+        return fs.createReadStream(webFile).pipe(res);
+      }
+      res.statusCode = 404;
+      res.end('not found');
+    })
+    .listen(config.port, () => log(`Web on port ${config.port}`));
 }
 
 async function notify(message, url) {
@@ -146,11 +194,12 @@ async function main() {
   log(`Monitor started: iPhone 16 Pro ${config.storage}, grades ${config.grades}, new battery, < ${config.maxPrice} € after promo codes, every ${config.intervalMinutes} min`);
   if (!config.telegram.token) log('TELEGRAM_BOT_TOKEN not set: macOS notifications only');
 
-  let variants = [];
+  startServer();
+  let variants = new Map();
   let failures = 0;
   while (true) {
     try {
-      if (!variants.length) variants = await discoverVariants(page);
+      if (!variants.size) variants = await discoverVariants(page);
       const offers = await check(page, variants);
       if (failures >= 3) await notify(`✅ El monitor vuelve a funcionar tras ${failures} fallos.`);
       failures = 0;
@@ -171,7 +220,7 @@ async function main() {
       }
     } catch (e) {
       failures++;
-      variants = [];
+      variants = new Map();
       log(`Check failed (${failures} in a row):`, e instanceof BlockedError ? `blocked by the site: ${e.message}` : e.message);
       if (failures === 3) await notify(`⚠️ El monitor de Back Market falla desde hace 3 intentos: ${e.message}`);
     }

@@ -1,0 +1,207 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Back Market · iPhone 16 Pro 128 GB</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4/dist/chart.umd.min.js"></script>
+    <style>
+      .viz-root {
+        color-scheme: light;
+        --surface-1: #ffffff;
+        --surface-2: #f5f5f5;
+        --text-primary: #191919;
+        --text-secondary: #666666;
+        --grid: #e6e6e6;
+        --s1: #257de0; --s2: #f47230; --s3: #00b894; --s4: #f2a600;
+        --s5: #ee7fac; --s6: #008a17; --s7: #6a4ce2; --s8: #ec4647;
+      }
+      @media (prefers-color-scheme: dark) {
+        .viz-root {
+          color-scheme: dark;
+          --surface-1: #191919;
+          --surface-2: #232323;
+          --text-primary: #efefef;
+          --text-secondary: #9c9c9c;
+          --grid: #333333;
+          --s1: #338ced; --s2: #e76624; --s3: #00a888; --s4: #d28e05;
+          --s5: #e24d8b; --s6: #0aac23; --s7: #9887ef; --s8: #eb6263;
+        }
+      }
+      body { margin: 0; font: 14px/1.4 system-ui, sans-serif; }
+      .viz-root { background: var(--surface-1); color: var(--text-primary); min-height: 100vh; padding: 24px; box-sizing: border-box; }
+      main { max-width: 1100px; margin: 0 auto; display: grid; gap: 20px; }
+      h1 { font-size: 20px; margin: 0; }
+      .muted { color: var(--text-secondary); }
+      .filters { display: flex; gap: 16px; flex-wrap: wrap; align-items: end; }
+      label { display: grid; gap: 4px; color: var(--text-secondary); font-size: 12px; }
+      select { font: inherit; padding: 6px 8px; border-radius: 6px; border: 1px solid var(--grid); background: var(--surface-1); color: var(--text-primary); }
+      .tile { background: var(--surface-2); border-radius: 8px; padding: 16px; }
+      .hero { font-size: 32px; font-weight: 600; }
+      .chart { position: relative; height: 420px; }
+      table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
+      th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--grid); }
+      th { color: var(--text-secondary); font-weight: 500; }
+      td.num, th.num { text-align: right; }
+      .swatch { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; vertical-align: baseline; }
+    </style>
+  </head>
+  <body>
+    <div class="viz-root">
+      <main>
+        <header>
+          <h1>iPhone 16 Pro 128 GB en Back Market</h1>
+          <div class="muted" id="subtitle">Cargando…</div>
+        </header>
+
+        <div class="filters">
+          <label>Estado y batería <select id="grade"></select></label>
+          <label>Periodo
+            <select id="range">
+              <option value="7">7 días</option>
+              <option value="30" selected>30 días</option>
+              <option value="0">Todo</option>
+            </select>
+          </label>
+        </div>
+
+        <section class="tile" aria-live="polite">
+          <div class="muted">Más barato en la última comprobación (precio final, con código)</div>
+          <div class="hero" id="hero">–</div>
+          <div class="muted" id="hero-detail"></div>
+        </section>
+
+        <section>
+          <div class="chart"><canvas id="chart" aria-label="Precio final por color y SIM a lo largo del tiempo" role="img"></canvas></div>
+        </section>
+
+        <section>
+          <h2 style="font-size: 16px">Mínimo por día</h2>
+          <table>
+            <thead><tr><th>Día</th><th class="num">Mínimo</th><th class="num">Medio</th><th>Más barato</th></tr></thead>
+            <tbody id="daily"></tbody>
+          </table>
+        </section>
+      </main>
+    </div>
+
+    <script>
+      const TARGET = 650;
+      const css = (v) => getComputedStyle(document.querySelector('.viz-root')).getPropertyValue(v).trim();
+      const eur = (n) => n.toLocaleString('es-ES', { style: 'currency', currency: 'EUR' });
+      const day = (t) => new Date(t).toLocaleDateString('es-ES', { weekday: 'short', day: 'numeric', month: 'short' });
+      const gradeKey = (r) => `${r.grade} · ${r.battery ? 'batería nueva' : 'batería original'}`;
+      const seriesKey = (r) => `${r.color} · ${r.sim}`;
+      let rows = [], chart;
+
+      async function load() {
+        const text = await (await fetch('prices.jsonl')).text();
+        rows = text.split('\n').filter(Boolean).map((l) => JSON.parse(l));
+        const grades = [...new Set(rows.map(gradeKey))].sort();
+        const select = document.getElementById('grade');
+        select.innerHTML = grades.map((g) => `<option${g === 'Excelente · batería nueva' ? ' selected' : ''}>${g}</option>`).join('');
+        const checks = new Set(rows.map((r) => r.t));
+        document.getElementById('subtitle').textContent = rows.length
+          ? `${checks.size} comprobaciones desde ${day(rows[0].t)}. Objetivo: menos de ${eur(TARGET)}.`
+          : 'Todavía no hay datos: la primera comprobación tarda unos minutos.';
+        render();
+      }
+
+      function render() {
+        const grade = document.getElementById('grade').value;
+        const days = Number(document.getElementById('range').value);
+        const since = days ? Date.now() - days * 864e5 : 0;
+        // Color follows the entity: the slot comes from the full series list, not the filtered one.
+        const allSeries = [...new Set(rows.map(seriesKey))].sort();
+        const color = (s) => css(`--s${allSeries.indexOf(s) + 1}`);
+        const data = rows.filter((r) => gradeKey(r) === grade && Date.parse(r.t) >= since);
+
+        const last = data.length ? data[data.length - 1].t : null;
+        const latest = data.filter((r) => r.t === last).sort((a, b) => a.finalPrice - b.finalPrice)[0];
+        document.getElementById('hero').textContent = latest ? eur(latest.finalPrice) : '–';
+        document.getElementById('hero-detail').textContent = latest
+          ? `${seriesKey(latest)} · ${eur(latest.price)}${latest.code ? ` con código ${latest.code}` : ''} · ${latest.finalPrice < TARGET ? 'por debajo del objetivo' : `${eur(latest.finalPrice - TARGET)} por encima del objetivo`}`
+          : '';
+
+        const series = [...new Set(data.map(seriesKey))].sort();
+        const datasets = series.map((s) => ({
+          label: s,
+          data: data.filter((r) => seriesKey(r) === s).map((r) => ({ x: Date.parse(r.t), y: r.finalPrice, r })),
+          borderColor: color(s),
+          backgroundColor: color(s),
+          borderWidth: 2,
+          pointRadius: 0,
+          pointHoverRadius: 5,
+          pointHoverBorderColor: css('--surface-1'),
+          pointHoverBorderWidth: 2,
+          tension: 0,
+        }));
+        const xs = data.map((r) => Date.parse(r.t));
+        if (xs.length) {
+          datasets.push({
+            label: `Objetivo ${eur(TARGET)}`,
+            data: [{ x: Math.min(...xs), y: TARGET }, { x: Math.max(...xs), y: TARGET }],
+            borderColor: css('--text-secondary'),
+            borderDash: [6, 4],
+            borderWidth: 1,
+            pointRadius: 0,
+            pointHoverRadius: 0,
+          });
+        }
+        chart?.destroy();
+        chart = new Chart(document.getElementById('chart'), {
+          type: 'line',
+          data: { datasets },
+          options: {
+            maintainAspectRatio: false,
+            animation: false,
+            interaction: { mode: 'nearest', axis: 'x', intersect: false },
+            scales: {
+              x: {
+                type: 'linear',
+                grid: { display: false },
+                border: { color: css('--grid') },
+                ticks: { color: css('--text-secondary'), maxTicksLimit: 8, callback: (v) => day(v) },
+              },
+              y: {
+                grid: { color: css('--grid') },
+                border: { display: false },
+                ticks: { color: css('--text-secondary'), callback: (v) => eur(v) },
+              },
+            },
+            plugins: {
+              legend: { position: 'top', align: 'start', labels: { color: css('--text-primary'), boxWidth: 10, boxHeight: 10, filter: (i) => !i.text.startsWith('Objetivo') } },
+              tooltip: {
+                filter: (i) => i.raw.r,
+                itemSort: (a, b) => a.raw.y - b.raw.y,
+                callbacks: {
+                  title: (items) => new Date(items[0].raw.x).toLocaleString('es-ES', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }),
+                  label: (i) => `${i.dataset.label}: ${eur(i.raw.y)}${i.raw.r.code ? ` (${eur(i.raw.r.price)} − ${i.raw.r.code})` : ''}`,
+                },
+              },
+            },
+          },
+        });
+
+        const byDay = new Map();
+        for (const r of data) {
+          const d = new Date(r.t).toLocaleDateString('sv-SE');
+          byDay.set(d, [...(byDay.get(d) ?? []), r]);
+        }
+        document.getElementById('daily').innerHTML = [...byDay.entries()]
+          .sort(([a], [b]) => b.localeCompare(a))
+          .map(([d, rs]) => {
+            const min = rs.reduce((a, b) => (b.finalPrice < a.finalPrice ? b : a));
+            const avg = rs.reduce((s, r) => s + r.finalPrice, 0) / rs.length;
+            return `<tr><td>${day(`${d}T12:00`)}</td><td class="num">${eur(min.finalPrice)}</td><td class="num">${eur(avg)}</td><td><span class="swatch" style="background:${color(seriesKey(min))}"></span>${seriesKey(min)}</td></tr>`;
+          })
+          .join('');
+      }
+
+      document.getElementById('grade').addEventListener('change', render);
+      document.getElementById('range').addEventListener('change', render);
+      matchMedia('(prefers-color-scheme: dark)').addEventListener('change', render);
+      load();
+    </script>
+  </body>
+</html>

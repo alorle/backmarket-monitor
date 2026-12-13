@@ -10,6 +10,12 @@ Se despliega en alvi-server con el rol `alorle.home.backmarket_monitor` de homes
 - En local: `node --env-file-if-exists=.env monitor.mjs`. No lo ejecutes a la vez que el servidor: las dos copias comparten IP y Cloudflare acaba bloqueándola.
 - Tests: `npm test`
 
+## Histórico y web
+
+Cada comprobación añade a `$DATA_DIR/prices.jsonl` una línea por combinación de color, SIM, estado y tipo de batería. La página de Excelente con batería nueva lista en su selector el precio con batería de los cuatro estados, así que el histórico cubre todas las combinaciones sin cargar más páginas. Cada línea tiene la hora, el precio, el precio final con el mejor código y el código.
+
+El mismo proceso sirve en `PORT` (8080) una web con la evolución del precio final por color y SIM, el más barato de la última comprobación y una tabla de mínimos por día. Rutas: `/`, `/prices.jsonl` y `/health`.
+
 ## Telegram
 
 `TELEGRAM_BOT_TOKEN` y `TELEGRAM_CHAT_ID` llegan por variables de entorno (en alvi-server, desde el vault de homestack). `TELEGRAM_CHAT_ID` es el ID de tu chat con el bot, no el del bot. Sin token, el monitor solo escribe en el log (y en macOS lanza una notificación).
@@ -20,6 +26,7 @@ Variables de entorno:
 
 - `MAX_PRICE` (650): precio máximo estricto, después de aplicar el mejor código promocional de la página.
 - `INTERVAL_MINUTES` (60): minutos entre comprobaciones.
+- `PORT` (8080): puerto de la web.
 - `DEBUG=1`: escribe en el log todas las ofertas leídas.
 
 El resto (capacidad, estados, SIM excluidas, pausa entre páginas) está en el objeto `config` de `monitor.mjs`.
