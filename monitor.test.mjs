@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { isMatch, bestPromo, effectivePrice } from './monitor.mjs';
+import { isMatch, bestPromo, effectivePrice, alertText } from './monitor.mjs';
 
 const criteria = { maxPrice: 650, grades: [10, 9] };
 const offer = (grade, offerType, amount) => ({ grade: { value: grade }, offerType: { value: offerType }, price: { amount } });
@@ -27,4 +27,30 @@ test('effective price subtracts the best promo', () => {
   const page = '5%* extra en iPhone 15-17 y Galaxy hasta el 20/12 - código REGALO5';
   assert.equal(effectivePrice(offer(10, 7, '684.00'), page).finalPrice, 649.8);
   assert.equal(effectivePrice(offer(10, 7, '684.00'), '').finalPrice, 684);
+});
+
+test('alert text lists the deal one field per line', () => {
+  const o = {
+    price: 799,
+    finalPrice: 759.05,
+    promo: { code: 'REGALO5' },
+    grade: 'Excelente',
+    color: 'Titanio blanco',
+    sim: 'eSIM',
+    offer: { merchant: { company: 'Pheonix' } },
+  };
+  assert.equal(
+    alertText(o, '128 GB'),
+    [
+      '📱 iPhone 16 Pro · 128 GB',
+      '💶 759,05\u00a0€',
+      '🏷️ 799,00\u00a0€ − código REGALO5 (revisa sus condiciones)',
+      '⭐ Excelente',
+      '🔋 Batería nueva',
+      '🎨 Titanio blanco',
+      '📶 eSIM',
+      '🏪 Pheonix',
+    ].join('\n'),
+  );
+  assert.ok(!alertText({ ...o, promo: null, offer: {} }, '128 GB').includes('🏷️'));
 });

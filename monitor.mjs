@@ -38,6 +38,16 @@ export function effectivePrice(offer, pageText) {
   return { price, promo, finalPrice: Math.round((price - (promo?.discount ?? 0)) * 100) / 100 };
 }
 
+const euros = (n) => Number(n).toLocaleString('es-ES', { style: 'currency', currency: 'EUR' });
+
+export function alertText(o, storage) {
+  const lines = [`📱 iPhone 16 Pro · ${storage}`, `💶 ${euros(o.finalPrice)}`];
+  if (o.promo) lines.push(`🏷️ ${euros(o.price)} − código ${o.promo.code} (revisa sus condiciones)`);
+  lines.push(`⭐ ${o.grade}`, '🔋 Batería nueva', `🎨 ${o.color}`, `📶 ${o.sim}`);
+  if (o.offer.merchant?.company) lines.push(`🏪 ${o.offer.merchant.company}`);
+  return lines.join('\n');
+}
+
 export function isMatch(offer, finalPrice, { maxPrice, grades }) {
   return offer.offerType?.value === NEW_BATTERY && grades.includes(offer.grade?.value) && finalPrice < maxPrice;
 }
@@ -90,17 +100,19 @@ async function check(page, variants) {
     // The site can fall back to a sibling variant: keep only what it actually shows.
     if (isOutOfStock || !offer || selected.storage !== config.storage || config.excludedSims.includes(selected.dual_sim)) continue;
     const variant = `${selected.color} · ${selected.dual_sim}`;
-    offers.push({ id: offer.offerId, url, offer, text, label: `${selected.grades} · ${variant} · ${offer.offerType.name}` });
+    const fields = { color: selected.color, sim: selected.dual_sim, text };
+    offers.push({ ...fields, id: offer.offerId, url, offer, grade: selected.grades, label: `${selected.grades} · ${variant} · ${offer.offerType.name}` });
     const premium = items.grades.find((g) => g.parameters.grade.value === 9 && g.parameters.specialOfferType.value === NEW_BATTERY);
     if (premium) {
       const premiumOffer = { grade: premium.parameters.grade, offerType: premium.parameters.specialOfferType, price: premium.price };
-      offers.push({ id: `${premium.productId}-9`, url: productUrl(premium.productId, batteryQuery(9)), offer: premiumOffer, text, label: `Prémium · ${variant} · NEW_BATTERY` });
+      const premiumUrl = productUrl(premium.productId, batteryQuery(9));
+      offers.push({ ...fields, id: `${premium.productId}-9`, url: premiumUrl, offer: premiumOffer, grade: 'Prémium', label: `Prémium · ${variant} · NEW_BATTERY` });
     }
   }
   return offers;
 }
 
-async function notify(message) {
+async function notify(message, url) {
   if (process.platform === 'darwin') {
     try {
       execFileSync('osascript', ['-e', `display notification ${JSON.stringify(message)} with title "Back Market monitor" sound name "Glass"`]);
@@ -113,7 +125,11 @@ async function notify(message) {
   const res = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ chat_id: chatId, text: message }),
+    body: JSON.stringify({
+      chat_id: chatId,
+      text: message,
+      ...(url && { reply_markup: { inline_keyboard: [[{ text: 'Abrir en Back Market', url }]] } }),
+    }),
   }).catch((e) => ({ ok: false, statusText: e.message }));
   if (!res.ok) log('Telegram error:', res.status ?? '', res.statusText);
 }
@@ -151,7 +167,7 @@ async function main() {
         fs.writeFileSync(seenFile, JSON.stringify(seen, null, 2));
         const promo = o.promo ? ` (${o.price} € con código ${o.promo.code}; revisa sus condiciones)` : '';
         log(`MATCH ${o.finalPrice} €${promo} · ${o.label} · ${o.offer.merchant?.company ?? ''} · ${o.url}`);
-        await notify(`📱 iPhone 16 Pro ${config.storage} por ${o.finalPrice} €${promo}\n${o.label}\n${o.url}`);
+        await notify(alertText(o, config.storage), o.url);
       }
     } catch (e) {
       failures++;
