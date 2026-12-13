@@ -117,25 +117,32 @@ async function discoverVariants(page) {
 // One page per variant: the Excelente + new battery page also lists the other grades with new battery.
 async function check(page, variants) {
   const offers = [];
-  const seenSeries = new Map();
-  const t = new Date().toISOString();
+  const pages = [];
   for (const productId of variants.keys()) {
     const url = productUrl(productId, batteryQuery(10));
     const { isOutOfStock, offer, selected, items, text } = await readPage(page, url);
-    for (const o of observations(items.grades, variants, text, t)) seenSeries.set(`${o.color}|${o.sim}|${o.grade}|${o.battery}`, o);
+    pages.push({ gradeItems: items.grades, text });
     // The site can fall back to a sibling variant: keep only what it actually shows.
     if (isOutOfStock || !offer || selected.storage !== config.storage || config.excludedSims.includes(selected.dual_sim)) continue;
     const variant = `${selected.color} · ${selected.dual_sim}`;
-    const fields = { color: selected.color, sim: selected.dual_sim, text };
+    const fields = { color: selected.color, sim: selected.dual_sim };
     offers.push({ ...fields, id: offer.offerId, url, offer, grade: selected.grades, label: `${selected.grades} · ${variant} · ${offer.offerType.name}` });
     const premium = items.grades.find((g) => g.parameters.grade.value === 9 && g.parameters.specialOfferType.value === NEW_BATTERY);
     if (premium) {
       const premiumOffer = { grade: premium.parameters.grade, offerType: premium.parameters.specialOfferType, price: premium.price };
       const premiumUrl = productUrl(premium.productId, batteryQuery(9));
-      offers.push({ ...fields, id: `${premium.productId}-9`, url: premiumUrl, offer: premiumOffer, grade: 'Prémium', label: `Prémium · ${variant} · NEW_BATTERY` });
+      const premiumFields = variants.get(premium.productId) ?? fields;
+      const premiumLabel = `Prémium · ${premiumFields.color} · ${premiumFields.sim} · NEW_BATTERY`;
+      offers.push({ ...premiumFields, id: `${premium.productId}-9`, url: premiumUrl, offer: premiumOffer, grade: 'Prémium', label: premiumLabel });
     }
   }
-  fs.appendFileSync(pricesFile, [...seenSeries.values()].map((o) => `${JSON.stringify(o)}\n`).join(''));
+  // The promo banner is site-wide but not on every page when it is read, so every offer gets the codes of the whole check.
+  const promoText = pages.map((p) => p.text).join('\n');
+  for (const o of offers) o.text = promoText;
+  const t = new Date().toISOString();
+  const series = new Map();
+  for (const p of pages) for (const o of observations(p.gradeItems, variants, promoText, t)) series.set(`${o.color}|${o.sim}|${o.grade}|${o.battery}`, o);
+  fs.appendFileSync(pricesFile, [...series.values()].map((o) => `${JSON.stringify(o)}\n`).join(''));
   return offers;
 }
 

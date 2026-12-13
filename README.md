@@ -12,7 +12,7 @@ Se despliega en alvi-server con el rol `alorle.home.backmarket_monitor` de homes
 
 ## Histórico y web
 
-Cada comprobación añade a `$DATA_DIR/prices.jsonl` una línea por combinación de color, SIM, estado y tipo de batería. La página de Excelente con batería nueva lista en su selector el precio con batería de los cuatro estados, así que el histórico cubre todas las combinaciones sin cargar más páginas. Cada línea tiene la hora, el precio, el precio final con el mejor código y el código.
+Cada comprobación añade a `$DATA_DIR/prices.jsonl` una línea por combinación de color, SIM, estado y tipo de batería. Los datos de Excelente con batería nueva son exactos para cada variante. Los demás estados salen del selector de estados, que apunta a la variante más cercana con stock (a veces de otro color), así que su cobertura es parcial. Cada línea tiene la hora, el precio, el precio final con el mejor código y el código.
 
 El mismo proceso sirve en `PORT` (8080) una web con la evolución del precio final por color y SIM, el más barato de la última comprobación y una tabla de mínimos por día. Rutas: `/`, `/prices.jsonl` y `/health`.
 
@@ -33,7 +33,7 @@ El resto (capacidad, estados, SIM excluidas, pausa entre páginas) está en el o
 
 ## Códigos promocionales
 
-El monitor busca en el texto de la página frases como «5% … código REGALO5» o «40 € … código AHORRA40». Resta el mejor descuento al precio. No comprueba las condiciones del código (modelos, importe mínimo, fechas): la notificación lo indica.
+El monitor busca en el texto de la página frases como «5% … código REGALO5» o «40 € … código AHORRA40». Busca en todas las páginas de la comprobación, porque el banner no siempre aparece en todas, y resta el mejor descuento al precio de cada oferta. No comprueba las condiciones del código (modelos, importe mínimo, fechas): la notificación lo indica.
 
 ## Bloqueos
 
