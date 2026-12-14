@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Back Market · iPhone 16 Pro 128 GB</title>
+    <title>Back Market monitor</title>
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4/dist/chart.umd.min.js"></script>
     <style>
       .viz-root {
@@ -13,6 +13,9 @@
         --text-primary: #191919;
         --text-secondary: #666666;
         --grid: #e6e6e6;
+        --accent: #257de0;
+        --on-accent: #ffffff;
+        --good: #008a17;
         --s1: #257de0; --s2: #f47230; --s3: #00b894; --s4: #f2a600;
         --s5: #ee7fac; --s6: #008a17; --s7: #6a4ce2; --s8: #ec4647;
       }
@@ -24,61 +27,77 @@
           --text-primary: #efefef;
           --text-secondary: #9c9c9c;
           --grid: #333333;
+          --accent: #338ced;
+          --on-accent: #ffffff;
+          --good: #0aac23;
           --s1: #338ced; --s2: #e76624; --s3: #00a888; --s4: #d28e05;
           --s5: #e24d8b; --s6: #0aac23; --s7: #9887ef; --s8: #eb6263;
         }
       }
-      body { margin: 0; font: 14px/1.4 system-ui, sans-serif; }
-      .viz-root { background: var(--surface-1); color: var(--text-primary); min-height: 100vh; padding: 24px; box-sizing: border-box; }
-      main { max-width: 1100px; margin: 0 auto; display: grid; gap: 20px; }
-      h1 { font-size: 20px; margin: 0; }
+      body { margin: 0; font: 15px/1.45 system-ui, sans-serif; }
+      .viz-root { background: var(--surface-1); color: var(--text-primary); min-height: 100vh; padding: 24px 16px 48px; box-sizing: border-box; }
+      main { max-width: 1100px; margin: 0 auto; display: grid; gap: 28px; }
+      h1 { font-size: 22px; margin: 0 0 4px; }
+      h2 { font-size: 17px; margin: 0 0 4px; }
       .muted { color: var(--text-secondary); }
-      .filters { display: flex; gap: 16px; flex-wrap: wrap; align-items: end; }
-      label { display: grid; gap: 4px; color: var(--text-secondary); font-size: 12px; }
-      select { font: inherit; padding: 6px 8px; border-radius: 6px; border: 1px solid var(--grid); background: var(--surface-1); color: var(--text-primary); }
-      .tile { background: var(--surface-2); border-radius: 8px; padding: 16px; }
-      .hero { font-size: 32px; font-weight: 600; }
-      .chart { position: relative; height: 420px; }
-      table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
-      th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--grid); }
-      th { color: var(--text-secondary); font-weight: 500; }
-      td.num, th.num { text-align: right; }
+      .small { font-size: 13px; }
+      a.buy { display: inline-block; background: var(--accent); color: var(--on-accent); text-decoration: none; font-weight: 600; padding: 8px 14px; border-radius: 8px; }
+      a.buy:focus-visible, .seg button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+      .badge { display: inline-block; font-size: 13px; font-weight: 600; padding: 2px 8px; border-radius: 999px; background: var(--surface-1); }
+      .badge.good { color: var(--good); }
+      .hero { display: grid; grid-template-columns: 140px 1fr; gap: 20px; align-items: center; background: var(--surface-2); border-radius: 12px; padding: 20px; }
+      .hero img { width: 140px; height: 140px; object-fit: contain; border-radius: 8px; background: #fff; }
+      .hero .price { font-size: 40px; font-weight: 700; line-height: 1.1; margin: 4px 0; }
+      .hero .row { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-top: 10px; }
+      .seg { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+      .seg button { font: inherit; font-size: 14px; padding: 7px 12px; border-radius: 999px; border: 1px solid var(--grid); background: var(--surface-1); color: var(--text-primary); cursor: pointer; }
+      .seg button[aria-pressed='true'] { background: var(--text-primary); color: var(--surface-1); border-color: var(--text-primary); }
+      .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 16px; margin-top: 14px; }
+      .card { background: var(--surface-2); border-radius: 12px; padding: 14px; display: grid; gap: 8px; align-content: start; }
+      .card.stale { opacity: 0.6; }
+      .card .top { display: grid; grid-template-columns: 64px 1fr; gap: 12px; align-items: center; }
+      .card img { width: 64px; height: 64px; object-fit: contain; border-radius: 6px; background: #fff; }
+      .card .name { font-weight: 600; }
+      .card .price { font-size: 26px; font-weight: 700; }
       .swatch { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; vertical-align: baseline; }
+      .spark { width: 100%; height: 36px; display: block; }
+      .chart { position: relative; height: 380px; margin-top: 12px; }
+      table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; margin-top: 10px; }
+      th, td { text-align: left; padding: 8px; border-bottom: 1px solid var(--grid); }
+      th { color: var(--text-secondary); font-weight: 500; font-size: 13px; }
+      td.num, th.num { text-align: right; }
+      @media (max-width: 560px) { .hero { grid-template-columns: 1fr; } .hero img { width: 100%; height: 180px; } .hide-sm { display: none; } th, td { padding: 8px 4px; } }
     </style>
   </head>
   <body>
     <div class="viz-root">
       <main>
         <header>
-          <h1>iPhone 16 Pro 128 GB en Back Market</h1>
-          <div class="muted" id="subtitle">Cargando…</div>
+          <h1 id="title">Back Market monitor</h1>
+          <div class="muted" id="status">Cargando…</div>
         </header>
 
-        <div class="filters">
-          <label>Estado y batería <select id="grade"></select></label>
-          <label>Periodo
-            <select id="range">
-              <option value="7">7 días</option>
-              <option value="30" selected>30 días</option>
-              <option value="0">Todo</option>
-            </select>
-          </label>
-        </div>
+        <section class="hero" id="hero" aria-live="polite"></section>
 
-        <section class="tile" aria-live="polite">
-          <div class="muted">Más barato en la última comprobación (precio final, con código)</div>
-          <div class="hero" id="hero">–</div>
-          <div class="muted" id="hero-detail"></div>
+        <section>
+          <h2>Precios ahora</h2>
+          <div class="muted small">Elige estado y batería. Las tarjetas, la gráfica y la tabla muestran ese estado.</div>
+          <div class="seg" id="states" role="group" aria-label="Estado y batería"></div>
+          <div class="cards" id="cards"></div>
         </section>
 
         <section>
-          <div class="chart"><canvas id="chart" aria-label="Precio final por color y SIM a lo largo del tiempo" role="img"></canvas></div>
+          <h2>Evolución del precio final</h2>
+          <div class="muted small">Precio con el mejor código promocional. La línea discontinua es el objetivo.</div>
+          <div class="seg" id="ranges" role="group" aria-label="Periodo"></div>
+          <div class="chart"><canvas id="chart" role="img" aria-label="Evolución del precio por combinación"></canvas></div>
         </section>
 
         <section>
-          <h2 style="font-size: 16px">Mínimo por día</h2>
+          <h2>Mínimo por día</h2>
+          <div class="muted small">El precio más bajo de cada día para el estado elegido.</div>
           <table>
-            <thead><tr><th>Día</th><th class="num">Mínimo</th><th class="num">Medio</th><th>Más barato</th></tr></thead>
+            <thead><tr><th>Día</th><th class="num">Mínimo</th><th class="num hide-sm">Medio</th><th>Más barato</th><th></th></tr></thead>
             <tbody id="daily"></tbody>
           </table>
         </section>
@@ -86,66 +105,128 @@
     </div>
 
     <script>
-      const TARGET = 650;
+      const GRADE_ORDER = ['Prémium', 'Excelente', 'Muy bueno', 'Correcto'];
+      const GRADE_NAMES = { 9: 'Prémium', 10: 'Excelente', 11: 'Muy bueno', 12: 'Correcto' };
+      const RANGES = [['7', '7 días'], ['30', '30 días'], ['0', 'Todo']];
       const css = (v) => getComputedStyle(document.querySelector('.viz-root')).getPropertyValue(v).trim();
-      const eur = (n) => n.toLocaleString('es-ES', { style: 'currency', currency: 'EUR' });
+      const eur = (n) => n.toLocaleString('es-ES', { style: 'currency', currency: 'EUR', maximumFractionDigits: n % 1 ? 2 : 0 });
       const day = (t) => new Date(t).toLocaleDateString('es-ES', { weekday: 'short', day: 'numeric', month: 'short' });
-      const gradeKey = (r) => `${r.grade} · ${r.battery ? 'batería nueva' : 'batería original'}`;
-      const seriesKey = (r) => `${r.color} · ${r.sim}`;
-      let rows = [], chart;
+      const time = (t) => new Date(t).toLocaleString('es-ES', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+      const ago = (t) => { const m = Math.round((Date.now() - Date.parse(t)) / 60000); return m < 60 ? `hace ${m} min` : `hace ${Math.round(m / 60)} h`; };
+      const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+      const stateKey = (r) => `${r.grade}|${r.battery}`;
+      const stateLabel = (k) => { const [g, b] = k.split('|'); return `${g} · ${b === 'true' ? 'batería nueva' : 'batería original'}`; };
+      const combo = (r) => `${r.color} · ${r.sim}`;
+
+      let cfg, rows = [], combos = [], images = {}, lastCheck, state, range = '30', chart;
+
+      const isTarget = (r) => r.battery && cfg.grades.map((g) => GRADE_NAMES[g]).includes(r.grade);
+      const color = (c) => css(`--s${combos.indexOf(c) + 1}`);
+      const priceLine = (r) => (r.code ? `${eur(r.price)} − código ${esc(r.code)}` : 'sin código promocional');
 
       async function load() {
+        cfg = await (await fetch('config.json')).json();
         const text = await (await fetch('prices.jsonl')).text();
-        rows = text.split('\n').filter(Boolean).map((l) => JSON.parse(l));
-        const grades = [...new Set(rows.map(gradeKey))].sort();
-        const select = document.getElementById('grade');
-        select.innerHTML = grades.map((g) => `<option${g === 'Excelente · batería nueva' ? ' selected' : ''}>${g}</option>`).join('');
-        const checks = new Set(rows.map((r) => r.t));
-        document.getElementById('subtitle').textContent = rows.length
-          ? `${checks.size} comprobaciones desde ${day(rows[0].t)}. Objetivo: menos de ${eur(TARGET)}.`
-          : 'Todavía no hay datos: la primera comprobación tarda unos minutos.';
+        rows = text.split('\n').filter(Boolean).map((l) => JSON.parse(l)).filter((r) => r.model === cfg.model);
+        // Color follows the entity: slots come from the full combination list, never from a filtered one.
+        combos = [...new Set(rows.map(combo))].sort();
+        for (const r of rows) if (r.image) images[r.color] = r.image;
+        lastCheck = rows.at(-1)?.t;
+        document.title = `${cfg.model} ${cfg.storage} · Back Market`;
+        document.getElementById('title').textContent = `${cfg.model} ${cfg.storage} en Back Market`;
+        const targetText = `Objetivo: ${cfg.grades.map((g) => GRADE_NAMES[g]).join(' o ')} con batería nueva por menos de ${eur(cfg.maxPrice)}.`;
+        document.getElementById('status').textContent = lastCheck
+          ? `${targetText} Última comprobación ${ago(lastCheck)}; se comprueba cada ${cfg.intervalMinutes} min.`
+          : `${targetText} Todavía no hay datos: la primera comprobación tarda unos minutos.`;
+        const states = [...new Set(rows.map(stateKey))].sort((a, b) => {
+          const [ga, ba] = a.split('|'), [gb, bb] = b.split('|');
+          return (bb === 'true') - (ba === 'true') || GRADE_ORDER.indexOf(ga) - GRADE_ORDER.indexOf(gb);
+        });
+        state = states.find((k) => k === `${GRADE_NAMES[cfg.grades[0]]}|true`) ?? states[0];
+        renderButtons('states', states.map((k) => [k, stateLabel(k) + (isTarget({ grade: k.split('|')[0], battery: k.endsWith('true') }) ? ' 🎯' : '')]), () => state, (k) => { state = k; render(); });
+        renderButtons('ranges', RANGES, () => range, (k) => { range = k; render(); });
+        renderHero();
         render();
       }
 
+      function renderButtons(id, options, current, onPick) {
+        const el = document.getElementById(id);
+        const draw = () => {
+          el.innerHTML = options.map(([k, label]) => `<button type="button" data-k="${esc(k)}" aria-pressed="${k === current()}">${esc(label)}</button>`).join('');
+        };
+        el.onclick = (e) => { const k = e.target.closest('button')?.dataset.k; if (k) { onPick(k); draw(); } };
+        draw();
+      }
+
+      function renderHero() {
+        const el = document.getElementById('hero');
+        const best = rows.filter((r) => r.t === lastCheck && isTarget(r)).sort((a, b) => a.finalPrice - b.finalPrice)[0];
+        if (!best) { el.innerHTML = '<div></div><div class="muted">Ninguna oferta del objetivo en la última comprobación.</div>'; return; }
+        const gap = best.finalPrice - cfg.maxPrice;
+        el.innerHTML = `
+          ${images[best.color] ? `<img src="${esc(images[best.color])}" alt="${esc(cfg.model)} en ${esc(best.color)}">` : '<div></div>'}
+          <div>
+            <div class="muted small">Mejor oferta del objetivo ahora</div>
+            <div class="price">${eur(best.finalPrice)}</div>
+            <div>${esc(best.grade)} · batería nueva · ${esc(best.color)} · ${esc(best.sim)}</div>
+            <div class="muted small">${priceLine(best)}</div>
+            <div class="row">
+              <span class="badge ${gap < 0 ? 'good' : ''}">${gap < 0 ? `✓ ${eur(-gap)} por debajo del objetivo` : `Faltan ${eur(gap)} para el objetivo`}</span>
+              <a class="buy" href="${esc(best.url)}" target="_blank" rel="noopener">Comprar en Back Market</a>
+            </div>
+          </div>`;
+      }
+
+      function sparkline(points, stroke) {
+        if (points.length < 2) return '';
+        const xs = points.map((p) => p.x), ys = points.map((p) => p.y);
+        const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+        const sx = (x) => ((x - x0) / (x1 - x0 || 1)) * 236 + 2, sy = (y) => 34 - ((y - y0) / (y1 - y0 || 1)) * 32;
+        const d = points.map((p, i) => `${i ? 'L' : 'M'}${sx(p.x).toFixed(1)},${sy(p.y).toFixed(1)}`).join('');
+        return `<svg class="spark" viewBox="0 0 240 36" preserveAspectRatio="none" aria-hidden="true"><path d="${d}" fill="none" stroke="${stroke}" stroke-width="2" vector-effect="non-scaling-stroke"/></svg>`;
+      }
+
       function render() {
-        const grade = document.getElementById('grade').value;
-        const days = Number(document.getElementById('range').value);
-        const since = days ? Date.now() - days * 864e5 : 0;
-        // Color follows the entity: the slot comes from the full series list, not the filtered one.
-        const allSeries = [...new Set(rows.map(seriesKey))].sort();
-        const color = (s) => css(`--s${allSeries.indexOf(s) + 1}`);
-        const data = rows.filter((r) => gradeKey(r) === grade && Date.parse(r.t) >= since);
+        const since = Number(range) ? Date.now() - Number(range) * 864e5 : 0;
+        const data = rows.filter((r) => stateKey(r) === state);
+        const inRange = data.filter((r) => Date.parse(r.t) >= since);
 
-        const last = data.length ? data[data.length - 1].t : null;
-        const latest = data.filter((r) => r.t === last).sort((a, b) => a.finalPrice - b.finalPrice)[0];
-        document.getElementById('hero').textContent = latest ? eur(latest.finalPrice) : '–';
-        document.getElementById('hero-detail').textContent = latest
-          ? `${seriesKey(latest)} · ${eur(latest.price)}${latest.code ? ` con código ${latest.code}` : ''} · ${latest.finalPrice < TARGET ? 'por debajo del objetivo' : `${eur(latest.finalPrice - TARGET)} por encima del objetivo`}`
-          : '';
+        const latest = new Map();
+        for (const r of data) latest.set(combo(r), r);
+        document.getElementById('cards').innerHTML = [...latest.values()]
+          .sort((a, b) => (b.t === lastCheck) - (a.t === lastCheck) || a.finalPrice - b.finalPrice)
+          .map((r) => {
+            const live = r.t === lastCheck;
+            const series = data.filter((x) => combo(x) === combo(r));
+            const dayAgo = series.find((x) => Date.parse(x.t) >= Date.parse(r.t) - 864e5);
+            const delta = dayAgo && dayAgo !== r ? r.finalPrice - dayAgo.finalPrice : 0;
+            const trend = !dayAgo || dayAgo === r ? '' : delta === 0 ? 'sin cambios en 24 h' : `${delta < 0 ? '▼' : '▲'} ${eur(Math.abs(delta))} en 24 h`;
+            return `
+              <article class="card ${live ? '' : 'stale'}">
+                <div class="top">
+                  ${images[r.color] ? `<img src="${esc(images[r.color])}" alt="${esc(r.color)}">` : '<div></div>'}
+                  <div><div class="name"><span class="swatch" style="background:${color(combo(r))}"></span>${esc(r.color)}</div><div class="muted small">${esc(r.sim)}</div></div>
+                </div>
+                <div><div class="price">${eur(r.finalPrice)}</div><div class="muted small">${priceLine(r)}</div></div>
+                <div class="small">${live ? trend || '&nbsp;' : `Sin oferta ahora · último precio el ${day(r.t)}`}</div>
+                ${sparkline(series.filter((x) => Date.parse(x.t) >= Date.now() - 7 * 864e5).map((x) => ({ x: Date.parse(x.t), y: x.finalPrice })), color(combo(r)))}
+                ${live ? `<a class="buy" href="${esc(r.url)}" target="_blank" rel="noopener">Comprar</a>` : ''}
+              </article>`;
+          })
+          .join('') || '<div class="muted">No hay datos de este estado.</div>';
 
-        const series = [...new Set(data.map(seriesKey))].sort();
-        const datasets = series.map((s) => ({
-          label: s,
-          data: data.filter((r) => seriesKey(r) === s).map((r) => ({ x: Date.parse(r.t), y: r.finalPrice, r })),
-          borderColor: color(s),
-          backgroundColor: color(s),
-          borderWidth: 2,
-          pointRadius: 0,
-          pointHoverRadius: 5,
-          pointHoverBorderColor: css('--surface-1'),
-          pointHoverBorderWidth: 2,
-          tension: 0,
+        const series = [...new Set(inRange.map(combo))].sort();
+        const xs = inRange.map((r) => Date.parse(r.t));
+        const datasets = series.map((c) => ({
+          label: c,
+          data: inRange.filter((r) => combo(r) === c).map((r) => ({ x: Date.parse(r.t), y: r.finalPrice, r })),
+          borderColor: color(c), backgroundColor: color(c), borderWidth: 2, pointRadius: 0, pointHoverRadius: 5,
+          pointHoverBorderColor: css('--surface-1'), pointHoverBorderWidth: 2,
         }));
-        const xs = data.map((r) => Date.parse(r.t));
         if (xs.length) {
           datasets.push({
-            label: `Objetivo ${eur(TARGET)}`,
-            data: [{ x: Math.min(...xs), y: TARGET }, { x: Math.max(...xs), y: TARGET }],
-            borderColor: css('--text-secondary'),
-            borderDash: [6, 4],
-            borderWidth: 1,
-            pointRadius: 0,
-            pointHoverRadius: 0,
+            label: 'objetivo', data: [{ x: Math.min(...xs), y: cfg.maxPrice }, { x: Math.max(...xs), y: cfg.maxPrice }],
+            borderColor: css('--text-secondary'), borderDash: [6, 4], borderWidth: 1, pointRadius: 0, pointHoverRadius: 0,
           });
         }
         chart?.destroy();
@@ -153,29 +234,18 @@
           type: 'line',
           data: { datasets },
           options: {
-            maintainAspectRatio: false,
-            animation: false,
+            maintainAspectRatio: false, animation: false,
             interaction: { mode: 'nearest', axis: 'x', intersect: false },
             scales: {
-              x: {
-                type: 'linear',
-                grid: { display: false },
-                border: { color: css('--grid') },
-                ticks: { color: css('--text-secondary'), maxTicksLimit: 8, callback: (v) => day(v) },
-              },
-              y: {
-                grid: { color: css('--grid') },
-                border: { display: false },
-                ticks: { color: css('--text-secondary'), callback: (v) => eur(v) },
-              },
+              x: { type: 'linear', min: xs.length ? Math.min(...xs) : undefined, max: xs.length ? Math.max(...xs) : undefined, grid: { display: false }, border: { color: css('--grid') }, ticks: { color: css('--text-secondary'), maxTicksLimit: 7, callback: (v) => day(v) } },
+              y: { grid: { color: css('--grid') }, border: { display: false }, ticks: { color: css('--text-secondary'), callback: (v) => eur(v) } },
             },
             plugins: {
-              legend: { position: 'top', align: 'start', labels: { color: css('--text-primary'), boxWidth: 10, boxHeight: 10, filter: (i) => !i.text.startsWith('Objetivo') } },
+              legend: { position: 'top', align: 'start', labels: { color: css('--text-primary'), boxWidth: 10, boxHeight: 10, filter: (i) => i.text !== 'objetivo' } },
               tooltip: {
-                filter: (i) => i.raw.r,
-                itemSort: (a, b) => a.raw.y - b.raw.y,
+                filter: (i) => i.raw.r, itemSort: (a, b) => a.raw.y - b.raw.y,
                 callbacks: {
-                  title: (items) => new Date(items[0].raw.x).toLocaleString('es-ES', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }),
+                  title: (items) => time(items[0].raw.x),
                   label: (i) => `${i.dataset.label}: ${eur(i.raw.y)}${i.raw.r.code ? ` (${eur(i.raw.r.price)} − ${i.raw.r.code})` : ''}`,
                 },
               },
@@ -184,7 +254,7 @@
         });
 
         const byDay = new Map();
-        for (const r of data) {
+        for (const r of inRange) {
           const d = new Date(r.t).toLocaleDateString('sv-SE');
           byDay.set(d, [...(byDay.get(d) ?? []), r]);
         }
@@ -193,13 +263,13 @@
           .map(([d, rs]) => {
             const min = rs.reduce((a, b) => (b.finalPrice < a.finalPrice ? b : a));
             const avg = rs.reduce((s, r) => s + r.finalPrice, 0) / rs.length;
-            return `<tr><td>${day(`${d}T12:00`)}</td><td class="num">${eur(min.finalPrice)}</td><td class="num">${eur(avg)}</td><td><span class="swatch" style="background:${color(seriesKey(min))}"></span>${seriesKey(min)}</td></tr>`;
+            const now = latest.get(combo(min));
+            const link = now?.t === lastCheck ? `<a href="${esc(now.url)}" target="_blank" rel="noopener">Comprar</a>` : '';
+            return `<tr><td>${day(`${d}T12:00`)}</td><td class="num">${eur(min.finalPrice)}</td><td class="num hide-sm">${eur(avg)}</td><td><span class="swatch" style="background:${color(combo(min))}"></span>${esc(combo(min))}</td><td>${link}</td></tr>`;
           })
           .join('');
       }
 
-      document.getElementById('grade').addEventListener('change', render);
-      document.getElementById('range').addEventListener('change', render);
       matchMedia('(prefers-color-scheme: dark)').addEventListener('change', render);
       load();
     </script>

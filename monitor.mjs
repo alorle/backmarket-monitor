@@ -4,13 +4,15 @@ import fs from 'node:fs';
 import http from 'node:http';
 
 const config = {
-  seedUrl: 'https://www.backmarket.es/es-es/p/iphone-16-pro',
+  model: 'iPhone 15 Pro',
+  seedUrl: 'https://www.backmarket.es/es-es/p/iphone-15-pro',
   storage: '128 GB',
-  maxPrice: Number(process.env.MAX_PRICE ?? 650),
+  maxPrice: Number(process.env.MAX_PRICE ?? 600),
   // Back Market grade values: 9 = Prémium, 10 = Excelente, 11 = Muy bueno, 12 = Correcto.
   grades: [10, 9],
   // "SIM dual física" models have no Apple Intelligence.
   excludedSims: ['SIM dual física'],
+  excludedColors: ['Titanio natural'],
   intervalMinutes: Number(process.env.INTERVAL_MINUTES ?? 60),
   maxBackoffMinutes: 8 * 60,
   pageDelaySeconds: [5, 15],
@@ -44,8 +46,8 @@ export function effectivePrice(offer, pageText) {
 
 const euros = (n) => Number(n).toLocaleString('es-ES', { style: 'currency', currency: 'EUR' });
 
-export function alertText(o, storage) {
-  const lines = [`📱 iPhone 16 Pro · ${storage}`, `💶 ${euros(o.finalPrice)}`];
+export function alertText(o, { model, storage }) {
+  const lines = [`📱 ${model} · ${storage}`, `💶 ${euros(o.finalPrice)}`];
   if (o.promo) lines.push(`🏷️ ${euros(o.price)} − código ${o.promo.code} (revisa sus condiciones)`);
   lines.push(`⭐ ${o.grade}`, '🔋 Batería nueva', `🎨 ${o.color}`, `📶 ${o.sim}`);
   if (o.offer.merchant?.company) lines.push(`🏪 ${o.offer.merchant.company}`);
@@ -53,20 +55,24 @@ export function alertText(o, storage) {
 }
 
 // The grade picker lists every grade's price for the variant it links to, so one page gives several series.
-export function observations(gradeItems, variants, pageText, t) {
+export function observations(gradeItems, variants, pageText, t, images = {}) {
   return gradeItems
     .filter((g) => g.price && variants.has(g.productId))
     .map((g) => {
       const price = Number(g.price.amount);
       const promo = bestPromo(pageText, price);
+      const battery = g.parameters.specialOfferType.value === NEW_BATTERY;
+      const variant = variants.get(g.productId);
       return {
         t,
-        ...variants.get(g.productId),
+        ...variant,
         grade: g.label,
-        battery: g.parameters.specialOfferType.value === NEW_BATTERY,
+        battery,
         price,
         finalPrice: Math.round((price - (promo?.discount ?? 0)) * 100) / 100,
         code: promo?.code ?? null,
+        url: productUrl(g.productId, `?l=${g.parameters.grade.value}${battery ? `&offerType=${NEW_BATTERY}` : ''}`),
+        image: images[variant.color] ?? null,
       };
     });
 }
@@ -95,7 +101,8 @@ async function readPage(page, url) {
     const items = Object.fromEntries(
       pickers.pickerGroups.map((g) => [g.id, g.items.map((i) => ({ label: i.label, productId: i.productId, price: i.price, parameters: i.parameters }))]),
     );
-    return { isOutOfStock: pickers.isOutOfStock, offer: pickers.selectedOffer, selected, items, text: document.body.innerText };
+    const product = data[Object.keys(data).find((k) => k.startsWith('pp-product-'))];
+    return { isOutOfStock: pickers.isOutOfStock, offer: pickers.selectedOffer, selected, items, image: product?.images?.[0]?.url ?? null, text: document.body.innerText };
   });
 }
 
@@ -109,7 +116,9 @@ async function discoverVariants(page) {
   const variants = new Map();
   for (const sim of base.items.dual_sim.filter((s) => !config.excludedSims.includes(s.label))) {
     const simPage = await readPage(page, productUrl(sim.productId));
-    for (const color of simPage.items.color) variants.set(color.productId, { color: color.label, sim: sim.label });
+    for (const color of simPage.items.color.filter((c) => !config.excludedColors.includes(c.label))) {
+      variants.set(color.productId, { color: color.label, sim: sim.label });
+    }
   }
   return variants;
 }
@@ -118,20 +127,23 @@ async function discoverVariants(page) {
 async function check(page, variants) {
   const offers = [];
   const pages = [];
+  const images = {};
   for (const productId of variants.keys()) {
     const url = productUrl(productId, batteryQuery(10));
-    const { isOutOfStock, offer, selected, items, text } = await readPage(page, url);
+    const { isOutOfStock, offer, selected, items, text, image } = await readPage(page, url);
     pages.push({ gradeItems: items.grades, text });
+    if (image && selected.color) images[selected.color] ??= image;
     // The site can fall back to a sibling variant: keep only what it actually shows.
-    if (isOutOfStock || !offer || selected.storage !== config.storage || config.excludedSims.includes(selected.dual_sim)) continue;
+    const excluded = config.excludedSims.includes(selected.dual_sim) || config.excludedColors.includes(selected.color);
+    if (isOutOfStock || !offer || selected.storage !== config.storage || excluded) continue;
     const variant = `${selected.color} · ${selected.dual_sim}`;
-    const fields = { color: selected.color, sim: selected.dual_sim };
+    const fields = { color: selected.color, sim: selected.dual_sim, image };
     offers.push({ ...fields, id: offer.offerId, url, offer, grade: selected.grades, label: `${selected.grades} · ${variant} · ${offer.offerType.name}` });
     const premium = items.grades.find((g) => g.parameters.grade.value === 9 && g.parameters.specialOfferType.value === NEW_BATTERY);
     if (premium) {
       const premiumOffer = { grade: premium.parameters.grade, offerType: premium.parameters.specialOfferType, price: premium.price };
       const premiumUrl = productUrl(premium.productId, batteryQuery(9));
-      const premiumFields = variants.get(premium.productId) ?? fields;
+      const premiumFields = { ...(variants.get(premium.productId) ?? fields), image: null };
       const premiumLabel = `Prémium · ${premiumFields.color} · ${premiumFields.sim} · NEW_BATTERY`;
       offers.push({ ...premiumFields, id: `${premium.productId}-9`, url: premiumUrl, offer: premiumOffer, grade: 'Prémium', label: premiumLabel });
     }
@@ -141,7 +153,10 @@ async function check(page, variants) {
   for (const o of offers) o.text = promoText;
   const t = new Date().toISOString();
   const series = new Map();
-  for (const p of pages) for (const o of observations(p.gradeItems, variants, promoText, t)) series.set(`${o.color}|${o.sim}|${o.grade}|${o.battery}`, o);
+  for (const p of pages) {
+    for (const o of observations(p.gradeItems, variants, promoText, t, images)) series.set(`${o.color}|${o.sim}|${o.grade}|${o.battery}`, { model: config.model, ...o });
+  }
+  for (const o of offers) o.image ??= images[o.color] ?? null;
   fs.appendFileSync(pricesFile, [...series.values()].map((o) => `${JSON.stringify(o)}\n`).join(''));
   return offers;
 }
@@ -151,6 +166,10 @@ export function startServer() {
     .createServer((req, res) => {
       const path = new URL(req.url, 'http://localhost').pathname;
       if (path === '/health') return res.end('ok');
+      if (path === '/config.json') {
+        res.setHeader('content-type', 'application/json');
+        return res.end(JSON.stringify({ model: config.model, storage: config.storage, maxPrice: config.maxPrice, grades: config.grades, intervalMinutes: config.intervalMinutes }));
+      }
       if (path === '/prices.jsonl') {
         res.setHeader('content-type', 'application/x-ndjson; charset=utf-8');
         // shortcut: the page downloads the whole history, fine for months of hourly checks; aggregate server-side if it grows past a few MB.
@@ -167,7 +186,7 @@ export function startServer() {
     .listen(config.port, () => log(`Web on port ${config.port}`));
 }
 
-async function notify(message, url) {
+async function notify(message, url, image) {
   if (process.platform === 'darwin') {
     try {
       execFileSync('osascript', ['-e', `display notification ${JSON.stringify(message)} with title "Back Market monitor" sound name "Glass"`]);
@@ -177,15 +196,14 @@ async function notify(message, url) {
   }
   const { token, chatId } = config.telegram;
   if (!token || !chatId) return;
-  const res = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({
-      chat_id: chatId,
-      text: message,
-      ...(url && { reply_markup: { inline_keyboard: [[{ text: 'Abrir en Back Market', url }]] } }),
-    }),
-  }).catch((e) => ({ ok: false, statusText: e.message }));
+  const send = (method, body) =>
+    fetch(`https://api.telegram.org/bot${token}/${method}`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ chat_id: chatId, ...body, ...(url && { reply_markup: { inline_keyboard: [[{ text: 'Abrir en Back Market', url }]] } }) }),
+    }).catch((e) => ({ ok: false, statusText: e.message }));
+  let res = image ? await send('sendPhoto', { photo: image, caption: message }) : null;
+  if (!res?.ok) res = await send('sendMessage', { text: message });
   if (!res.ok) log('Telegram error:', res.status ?? '', res.statusText);
 }
 
@@ -198,7 +216,7 @@ async function main() {
     args: ['--disable-blink-features=AutomationControlled', '--window-position=-2400,-2400', '--window-size=1280,900', '--disable-dev-shm-usage'],
   });
   const page = context.pages()[0] ?? (await context.newPage());
-  log(`Monitor started: iPhone 16 Pro ${config.storage}, grades ${config.grades}, new battery, < ${config.maxPrice} € after promo codes, every ${config.intervalMinutes} min`);
+  log(`Monitor started: ${config.model} ${config.storage}, grades ${config.grades}, new battery, < ${config.maxPrice} € after promo codes, every ${config.intervalMinutes} min`);
   if (!config.telegram.token) log('TELEGRAM_BOT_TOKEN not set: macOS notifications only');
 
   startServer();
@@ -223,7 +241,7 @@ async function main() {
         fs.writeFileSync(seenFile, JSON.stringify(seen, null, 2));
         const promo = o.promo ? ` (${o.price} € con código ${o.promo.code}; revisa sus condiciones)` : '';
         log(`MATCH ${o.finalPrice} €${promo} · ${o.label} · ${o.offer.merchant?.company ?? ''} · ${o.url}`);
-        await notify(alertText(o, config.storage), o.url);
+        await notify(alertText(o, config), o.url, o.image);
       }
     } catch (e) {
       failures++;

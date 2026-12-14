@@ -1,6 +1,6 @@
 # backmarket-monitor
 
-Vigila en backmarket.es el iPhone 16 Pro de 128 GB en estado Excelente o Prémium con batería nueva por menos de 650 €. Cada hora (±10 %) abre Chrome fuera de la pantalla y lee el precio de cada variante. Si alguna cumple, avisa por Telegram.
+Vigila en backmarket.es el iPhone 15 Pro de 128 GB en Titanio negro, azul o blanco, en estado Excelente o Prémium con batería nueva, por menos de 600 €. Cada hora (±10 %) abre Chrome fuera de la pantalla y lee el precio de cada variante. Si alguna cumple, avisa por Telegram.
 
 ## Uso
 
@@ -14,7 +14,9 @@ Se despliega en alvi-server con el rol `alorle.home.backmarket_monitor` de homes
 
 Cada comprobación añade a `$DATA_DIR/prices.jsonl` una línea por combinación de color, SIM, estado y tipo de batería. Los datos de Excelente con batería nueva son exactos para cada variante. Los demás estados salen del selector de estados, que apunta a la variante más cercana con stock (a veces de otro color), así que su cobertura es parcial. Cada línea tiene la hora, el precio, el precio final con el mejor código y el código.
 
-El mismo proceso sirve en `PORT` (8080) una web con la evolución del precio final por color y SIM, el más barato de la última comprobación y una tabla de mínimos por día. Rutas: `/`, `/prices.jsonl` y `/health`.
+El mismo proceso sirve en `PORT` (8080) un dashboard con la mejor oferta del objetivo, una tarjeta por combinación (foto del color, precio, tendencia de 24 h y enlace de compra), la evolución del precio y una tabla de mínimos por día. Rutas: `/`, `/prices.jsonl`, `/config.json` y `/health`. Cada fila del histórico guarda también el modelo, el enlace de compra y la foto de catálogo del color.
+
+Los avisos de Telegram llevan la foto del color y el botón «Abrir en Back Market».
 
 ## Telegram
 
@@ -24,12 +26,12 @@ El mismo proceso sirve en `PORT` (8080) una web con la evolución del precio fin
 
 Variables de entorno:
 
-- `MAX_PRICE` (650): precio máximo estricto, después de aplicar el mejor código promocional de la página.
+- `MAX_PRICE` (600): precio máximo estricto, después de aplicar el mejor código promocional de la página.
 - `INTERVAL_MINUTES` (60): minutos entre comprobaciones.
 - `PORT` (8080): puerto de la web.
 - `DEBUG=1`: escribe en el log todas las ofertas leídas.
 
-El resto (capacidad, estados, SIM excluidas, pausa entre páginas) está en el objeto `config` de `monitor.mjs`.
+El resto (modelo, capacidad, estados, colores y SIM excluidos, pausa entre páginas) está en el objeto `config` de `monitor.mjs`.
 
 ## Códigos promocionales
 

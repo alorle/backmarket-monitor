@@ -40,9 +40,9 @@ test('alert text lists the deal one field per line', () => {
     offer: { merchant: { company: 'Pheonix' } },
   };
   assert.equal(
-    alertText(o, '128 GB'),
+    alertText(o, { model: 'iPhone 15 Pro', storage: '128 GB' }),
     [
-      '📱 iPhone 16 Pro · 128 GB',
+      '📱 iPhone 15 Pro · 128 GB',
       '💶 759,05\u00a0€',
       '🏷️ 799,00\u00a0€ − código REGALO5 (revisa sus condiciones)',
       '⭐ Excelente',
@@ -52,7 +52,7 @@ test('alert text lists the deal one field per line', () => {
       '🏪 Pheonix',
     ].join('\n'),
   );
-  assert.ok(!alertText({ ...o, promo: null, offer: {} }, '128 GB').includes('🏷️'));
+  assert.ok(!alertText({ ...o, promo: null, offer: {} }, { model: 'iPhone 15 Pro', storage: '128 GB' }).includes('🏷️'));
 });
 
 test('observations label each grade item by its own variant and skip unknown ones', () => {
@@ -60,15 +60,17 @@ test('observations label each grade item by its own variant and skip unknown one
     ['white', { color: 'Titanio blanco', sim: 'eSIM' }],
     ['desert', { color: 'Titanio color desierto', sim: 'eSIM' }],
   ]);
-  const item = (label, productId, offerType, amount) => ({ label, productId, price: { amount }, parameters: { specialOfferType: { value: offerType } } });
+  const grades = { Excelente: 10, Prémium: 9, Correcto: 12 };
+  const item = (label, productId, offerType, amount) => ({ label, productId, price: { amount }, parameters: { grade: { value: grades[label] }, specialOfferType: { value: offerType } } });
   const rows = observations(
     [item('Excelente', 'white', 7, '799.00'), item('Prémium', 'desert', 0, '735.00'), item('Correcto', 'other-storage', 7, '700.00'), { label: 'Muy bueno', productId: 'white', price: null }],
     variants,
     '5% extra - código REGALO5',
     '2026-12-13T12:00:00.000Z',
+    { 'Titanio blanco': 'https://img/white.jpg' },
   );
   assert.deepEqual(rows, [
-    { t: '2026-12-13T12:00:00.000Z', color: 'Titanio blanco', sim: 'eSIM', grade: 'Excelente', battery: true, price: 799, finalPrice: 759.05, code: 'REGALO5' },
-    { t: '2026-12-13T12:00:00.000Z', color: 'Titanio color desierto', sim: 'eSIM', grade: 'Prémium', battery: false, price: 735, finalPrice: 698.25, code: 'REGALO5' },
+    { t: '2026-12-13T12:00:00.000Z', color: 'Titanio blanco', sim: 'eSIM', grade: 'Excelente', battery: true, price: 799, finalPrice: 759.05, code: 'REGALO5', url: 'https://www.backmarket.es/es-es/p/gb/white?l=10&offerType=7', image: 'https://img/white.jpg' },
+    { t: '2026-12-13T12:00:00.000Z', color: 'Titanio color desierto', sim: 'eSIM', grade: 'Prémium', battery: false, price: 735, finalPrice: 698.25, code: 'REGALO5', url: 'https://www.backmarket.es/es-es/p/gb/desert?l=9', image: null },
   ]);
 });
