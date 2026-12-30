@@ -73,7 +73,8 @@ export function alertText(r, storage, ideal) {
 
 // The grade picker lists every grade's price for the variant it links to, so one page gives several series.
 export function observations(gradeItems, variants, pageText, t, images = {}) {
-  return gradeItems
+  // A page without the grade picker (seen when a variant has nothing on sale) gives no rows.
+  return (gradeItems ?? [])
     .filter((g) => g.price && variants.has(g.productId))
     .map((g) => {
       const price = Number(g.price.amount);
@@ -144,8 +145,9 @@ async function discoverVariants(page, target) {
 async function check(page, variants) {
   const pages = [];
   const images = {};
-  for (const [productId, { model, color }] of variants) {
+  for (const [productId, { model, color, sim }] of variants) {
     const { selected, items, text, image } = await readPage(page, productUrl(productId, batteryQuery(10)));
+    if (!items.grades) log(`${model} · ${color} · ${sim}: page without grade picker, no prices from it`);
     pages.push({ gradeItems: items.grades, text, model });
     // Models share colour names, so photos are kept per model. The site can fall back to a sibling variant, and single-option models have no colour picker.
     images[model] ??= {};
@@ -159,6 +161,8 @@ async function check(page, variants) {
     for (const o of observations(p.gradeItems, variants, promoText, t, images[p.model])) series.set(seriesKey(o), o);
   }
   const rows = [...series.values()];
+  // Every page without prices means the site changed or is serving something else: fail so the backoff and the Telegram warning apply.
+  if (!rows.length) throw new Error('no prices read from any page');
   fs.appendFileSync(pricesFile, rows.map((o) => `${JSON.stringify(o)}\n`).join(''));
   return rows;
 }

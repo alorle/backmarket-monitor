@@ -62,6 +62,7 @@ test('observations label each grade item by its own variant and skip unknown one
     '2026-12-13T12:00:00.000Z',
     { 'Titanio blanco': 'https://img/white.jpg' },
   );
+  assert.deepEqual(observations(undefined, variants, '', '2026-12-13T12:00:00.000Z'), []);
   assert.deepEqual(rows, [
     { t: '2026-12-13T12:00:00.000Z', model: 'iPhone 16 Pro', color: 'Titanio blanco', sim: 'eSIM', grade: 'Excelente', battery: true, price: 799, finalPrice: 759.05, code: 'REGALO5', url: 'https://www.backmarket.es/es-es/p/gb/white?l=10&offerType=7', image: 'https://img/white.jpg' },
     { t: '2026-12-13T12:00:00.000Z', color: 'Titanio color desierto', sim: 'eSIM', grade: 'Prémium', battery: false, price: 735, finalPrice: 698.25, code: 'REGALO5', url: 'https://www.backmarket.es/es-es/p/gb/desert?l=9', image: null },
