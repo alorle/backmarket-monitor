@@ -1,6 +1,6 @@
 # backmarket-monitor
 
-Vigila en backmarket.es el iPhone 15 Pro y el iPhone 16 Pro de 128 GB, en estado Excelente con batería nueva. Cada hora (±10 %) abre Chrome fuera de la pantalla y lee el precio de cada variante. Avisa por Telegram cuando un iPhone 15 Pro en Titanio negro, azul o blanco baja de 600 €. El iPhone 16 Pro no tiene precio objetivo: solo se registra su precio, en todos los colores.
+Vigila en backmarket.es los iPhone 15 Pro, 16 Pro, 17 Pro y 18 Pro en su capacidad más pequeña (128 GB los dos primeros, 256 GB los otros dos), en estado Excelente con batería nueva. Cada hora (±10 %) abre Chrome fuera de la pantalla y lee el precio de cada variante. Avisa por Telegram cuando un iPhone 15 Pro en Titanio negro, azul o blanco baja de 600 €. Los demás modelos no tienen precio objetivo: solo se registra su precio, en todos los colores.
 
 ## Uso
 
@@ -31,7 +31,7 @@ Variables de entorno:
 - `PORT` (8080): puerto de la web.
 - `DEBUG=1`: escribe en el log todas las ofertas leídas.
 
-El resto (modelos con su precio objetivo y colores excluidos, capacidad, estados, SIM excluidas, pausa entre páginas) está en el objeto `config` de `monitor.mjs`. Un modelo con `maxPrice: null` se registra pero nunca avisa.
+El resto (modelos con su capacidad, precio objetivo y colores excluidos, estados, SIM excluidas, pausa entre páginas) está en el objeto `config` de `monitor.mjs`. Un modelo con `maxPrice: null` se registra pero nunca avisa.
 
 ## Códigos promocionales
 
@@ -44,6 +44,6 @@ Si Cloudflare bloquea el acceso, el monitor duplica la espera en cada fallo, has
 ## Cómo funciona
 
 - La página de producto de Back Market lleva en el payload de Nuxt (`pp-pickers`) la oferta seleccionada: `selectedOffer` con precio, estado (`grade`: 9 Prémium, 10 Excelente, 11 Muy bueno, 12 Correcto) y tipo de oferta (`offerType` 7 = batería nueva).
-- Al arrancar descubre las variantes de 128 GB (color × tipo de SIM) de cada modelo. En cada ciclo carga una página por variante, `/p/gb/<productId>?l=10&offerType=7`; esa página también da el precio de los demás estados, que se guarda en el histórico. Acepta la oferta solo si `selectedOffer` es de batería nueva, del estado pedido y por debajo del precio. Si la variante no existe, la web muestra otra y el filtro la descarta.
+- Al arrancar descubre las variantes (color × tipo de SIM) de cada modelo en su capacidad. Si las páginas de un modelo no se leen, ese modelo se salta y se reintenta en la siguiente comprobación. En cada ciclo carga una página por variante, `/p/gb/<productId>?l=10&offerType=7`; esa página también da el precio de los demás estados, que se guarda en el histórico. Acepta la oferta solo si `selectedOffer` es de batería nueva, del estado pedido y por debajo del precio. Si la variante no existe, la web muestra otra y el filtro la descarta.
 - `$DATA_DIR/seen.json` guarda las ofertas ya notificadas: solo vuelve a avisar si el precio baja.
 - `$DATA_DIR/.profile/` es el perfil de Chrome; conserva las cookies que pasan la verificación anti-bot de Back Market. 

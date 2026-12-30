@@ -61,15 +61,15 @@
       .badge.good { color: var(--good); background: var(--good-bg); }
       .photo { object-fit: contain; background: #fff; border-radius: 12px; }
 
-      .summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 20px; }
+      .summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(420px, 100%), 1fr)); gap: 20px; }
       .hero { display: grid; grid-template-columns: 112px 1fr; gap: 20px; align-items: center; }
       .hero .photo { width: 112px; height: 132px; }
       .hero .eyebrow { font-size: 13px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-secondary); }
       .hero .price { font-size: 40px; margin: 2px 0 4px; }
       .hero .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-top: 12px; }
 
-      .tabs { display: inline-flex; background: var(--surface-1); border: 1px solid var(--grid); border-radius: 999px; padding: 4px; gap: 4px; justify-self: start; margin-top: 12px; }
-      .tabs button { font: inherit; font-weight: 600; padding: 8px 20px; border-radius: 999px; border: 0; background: none; color: var(--text-secondary); cursor: pointer; }
+      .tabs { display: inline-flex; background: var(--surface-1); border: 1px solid var(--grid); border-radius: 999px; padding: 4px; gap: 4px; justify-self: start; margin-top: 12px; max-width: 100%; box-sizing: border-box; overflow-x: auto; }
+      .tabs button { font: inherit; font-weight: 600; padding: 8px 20px; border-radius: 999px; border: 0; background: none; color: var(--text-secondary); cursor: pointer; white-space: nowrap; }
       .tabs button[aria-pressed='true'] { background: var(--accent); color: var(--on-accent); }
       .seg { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
       .seg button { font: inherit; font-size: 13px; padding: 5px 12px; border-radius: 999px; border: 1px solid var(--grid); background: none; color: var(--text-secondary); cursor: pointer; }
@@ -213,7 +213,7 @@
         document.getElementById('summary').innerHTML = cfg.models.map((m) => {
           const target = all.filter((r) => r.model === m.model && isTarget(r));
           const best = target.filter((r) => r.t === lastCheck).sort((a, b) => a.finalPrice - b.finalPrice)[0];
-          const eyebrow = `<div class="eyebrow">${esc(m.model)} · ${esc(cfg.storage)}</div>`;
+          const eyebrow = `<div class="eyebrow">${esc(m.model)} · ${esc(m.storage)}</div>`;
           const goal = `${targetGrades().join(' o ')} · batería nueva`;
           if (!best) return `<article class="panel">${eyebrow}<div class="muted">${goal}</div><div class="muted" style="margin-top:12px">Sin ofertas en la última comprobación.</div></article>`;
           const low = target.reduce((a, b) => (b.finalPrice < a.finalPrice ? b : a));

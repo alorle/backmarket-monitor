@@ -4,12 +4,13 @@ import fs from 'node:fs';
 import http from 'node:http';
 
 const config = {
-  // maxPrice null: the model is only recorded, it never alerts.
+  // maxPrice null: the model is only recorded, it never alerts. storage is each model's smallest capacity.
   targets: [
-    { model: 'iPhone 15 Pro', seedUrl: 'https://www.backmarket.es/es-es/p/iphone-15-pro', maxPrice: Number(process.env.MAX_PRICE ?? 600), excludedColors: ['Titanio natural'] },
-    { model: 'iPhone 16 Pro', seedUrl: 'https://www.backmarket.es/es-es/p/iphone-16-pro', maxPrice: null, excludedColors: [] },
+    { model: 'iPhone 15 Pro', seedUrl: 'https://www.backmarket.es/es-es/p/iphone-15-pro', storage: '128 GB', maxPrice: Number(process.env.MAX_PRICE ?? 600), excludedColors: ['Titanio natural'] },
+    { model: 'iPhone 16 Pro', seedUrl: 'https://www.backmarket.es/es-es/p/iphone-16-pro', storage: '128 GB', maxPrice: null, excludedColors: [] },
+    { model: 'iPhone 17 Pro', seedUrl: 'https://www.backmarket.es/es-es/p/iphone-17-pro', storage: '256 GB', maxPrice: null, excludedColors: [] },
+    { model: 'iPhone 18 Pro', seedUrl: 'https://www.backmarket.es/es-es/p/iphone-18-pro', storage: '256 GB', maxPrice: null, excludedColors: [] },
   ],
-  storage: '128 GB',
   // Back Market grade values: 9 = Prémium, 10 = Excelente, 11 = Muy bueno, 12 = Correcto.
   grades: [10],
   // "SIM dual física" models have no Apple Intelligence.
@@ -112,7 +113,7 @@ const batteryQuery = (grade) => `?l=${grade}&offerType=${NEW_BATTERY}`;
 
 async function discoverVariants(page, target) {
   const seed = await readPage(page, target.seedUrl);
-  const storageId = seed.items.storage.find((i) => i.label === config.storage).productId;
+  const storageId = seed.items.storage.find((i) => i.label === target.storage).productId;
   const base = await readPage(page, productUrl(storageId));
   const variants = new Map();
   for (const sim of base.items.dual_sim.filter((s) => !config.excludedSims.includes(s.label))) {
@@ -139,7 +140,7 @@ async function check(page, variants) {
     if (image && selected.color) images[model][selected.color] ??= image;
     // The site can fall back to a sibling variant: keep only what it actually shows.
     const excluded = config.excludedSims.includes(selected.dual_sim) || target.excludedColors.includes(selected.color);
-    if (isOutOfStock || !offer || selected.storage !== config.storage || excluded) continue;
+    if (isOutOfStock || !offer || selected.storage !== target.storage || excluded) continue;
     const variant = `${selected.color} · ${selected.dual_sim}`;
     const fields = { model, color: selected.color, sim: selected.dual_sim, image };
     offers.push({ ...fields, id: offer.offerId, url, offer, grade: selected.grades, label: `${selected.grades} · ${variant} · ${offer.offerType.name}` });
@@ -172,7 +173,7 @@ export function startServer() {
       if (path === '/health') return res.end('ok');
       if (path === '/config.json') {
         res.setHeader('content-type', 'application/json');
-        return res.end(JSON.stringify({ models: config.targets.map(({ model, maxPrice }) => ({ model, maxPrice })), storage: config.storage, grades: config.grades, intervalMinutes: config.intervalMinutes }));
+        return res.end(JSON.stringify({ models: config.targets.map(({ model, storage, maxPrice }) => ({ model, storage, maxPrice })), grades: config.grades, intervalMinutes: config.intervalMinutes }));
       }
       if (path === '/prices.jsonl') {
         res.setHeader('content-type', 'application/x-ndjson; charset=utf-8');
@@ -220,18 +221,27 @@ async function main() {
     args: ['--disable-blink-features=AutomationControlled', '--window-position=-2400,-2400', '--window-size=1280,900', '--disable-dev-shm-usage'],
   });
   const page = context.pages()[0] ?? (await context.newPage());
-  const targets = config.targets.map((t) => `${t.model} ${t.maxPrice == null ? '(record only)' : `< ${t.maxPrice} € after promo codes`}`).join(', ');
-  log(`Monitor started: ${targets}; ${config.storage}, grades ${config.grades}, new battery, every ${config.intervalMinutes} min`);
+  const targets = config.targets.map((t) => `${t.model} ${t.storage} ${t.maxPrice == null ? '(record only)' : `< ${t.maxPrice} € after promo codes`}`).join(', ');
+  log(`Monitor started: ${targets}; grades ${config.grades}, new battery, every ${config.intervalMinutes} min`);
   if (!config.telegram.token) log('TELEGRAM_BOT_TOKEN not set: macOS notifications only');
 
   startServer();
   let variants = new Map();
+  const discovered = new Set();
   let failures = 0;
   while (true) {
     try {
-      if (!variants.size) {
-        for (const target of config.targets) for (const [id, v] of await discoverVariants(page, target)) variants.set(id, v);
+      // A model whose pages do not read is retried on the next check, without stopping the others.
+      for (const target of config.targets.filter((t) => !discovered.has(t.model))) {
+        try {
+          for (const [id, v] of await discoverVariants(page, target)) variants.set(id, v);
+          discovered.add(target.model);
+        } catch (e) {
+          if (e instanceof BlockedError) throw e;
+          log(`${target.model}: variants not found, skipped in this check: ${e.message}`);
+        }
       }
+      if (!variants.size) throw new Error('no variants found for any model');
       const offers = await check(page, variants);
       if (failures >= 3) await notify(`✅ El monitor vuelve a funcionar tras ${failures} fallos.`);
       failures = 0;
@@ -251,12 +261,13 @@ async function main() {
           fs.writeFileSync(seenFile, JSON.stringify(seen, null, 2));
           const promo = o.promo ? ` (${o.price} € con código ${o.promo.code}; revisa sus condiciones)` : '';
           log(`MATCH ${o.finalPrice} €${promo} · ${target.model} · ${o.label} · ${o.offer.merchant?.company ?? ''} · ${o.url}`);
-          await notify(alertText(o, { model: target.model, storage: config.storage }), o.url, o.image);
+          await notify(alertText(o, target), o.url, o.image);
         }
       }
     } catch (e) {
       failures++;
       variants = new Map();
+      discovered.clear();
       log(`Check failed (${failures} in a row):`, e instanceof BlockedError ? `blocked by the site: ${e.message}` : e.message);
       if (failures === 3) await notify(`⚠️ El monitor de Back Market falla desde hace 3 intentos: ${e.message}`);
     }
