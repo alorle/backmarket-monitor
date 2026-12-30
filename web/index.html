@@ -264,7 +264,8 @@
         const since = Number(range) ? Date.now() - Number(range) * 864e5 : 0;
         const data = rows.filter((r) => stateKey(r) === state);
         const inRange = data.filter((r) => Date.parse(r.t) >= since);
-        const targetState = isTarget({ grade: state.split('|')[0], battery: state.endsWith('true') });
+        // state is undefined while a model has no data yet.
+        const targetState = isTarget({ grade: state?.split('|')[0], battery: state?.endsWith('true') });
         const goal = targetState ? ideal[model] ?? null : null;
         document.getElementById('launchNote').textContent = `Precio oficial de salida en España: ${eur(launch(model))}.`;
         document.getElementById('modelIdeal').innerHTML = `<label class="ideal model">Precio ideal del ${esc(model)} en ${esc(cfg.grade)} con batería nueva ${idealInput(model, `Precio ideal del ${model}`)}</label>`;
