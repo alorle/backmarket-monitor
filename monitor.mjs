@@ -63,7 +63,7 @@ export function observations(gradeItems, variants, pageText, t, images = {}) {
     .map((g) => {
       const price = Number(g.price.amount);
       const promo = bestPromo(pageText, price);
-      const battery = g.parameters.specialOfferType.value === NEW_BATTERY;
+      const battery = g.parameters.specialOfferType?.value === NEW_BATTERY;
       const variant = variants.get(g.productId);
       return {
         t,
@@ -103,8 +103,9 @@ async function readPage(page, url) {
     const items = Object.fromEntries(
       pickers.pickerGroups.map((g) => [g.id, g.items.map((i) => ({ label: i.label, productId: i.productId, price: i.price, parameters: i.parameters }))]),
     );
-    const product = data[Object.keys(data).find((k) => k.startsWith('pp-product-'))];
-    return { isOutOfStock: pickers.isOutOfStock, offer: pickers.selectedOffer, selected, items, image: product?.images?.[0]?.url ?? null, text: document.body.innerText };
+    const productKey = Object.keys(data).find((k) => k.startsWith('pp-product-'));
+    const product = data[productKey];
+    return { productId: productKey?.slice('pp-product-'.length), title: product?.title ?? document.title, isOutOfStock: pickers.isOutOfStock, offer: pickers.selectedOffer, selected, items, image: product?.images?.[0]?.url ?? null, text: document.body.innerText };
   });
 }
 
@@ -113,12 +114,15 @@ const batteryQuery = (grade) => `?l=${grade}&offerType=${NEW_BATTERY}`;
 
 async function discoverVariants(page, target) {
   const seed = await readPage(page, target.seedUrl);
-  const storageId = seed.items.storage.find((i) => i.label === target.storage).productId;
-  const base = await readPage(page, productUrl(storageId));
+  // A model sold in a single storage, SIM or colour has no picker for it: the page itself is that option.
+  // shortcut: without a storage picker the page is taken as target.storage unchecked, and the colour comes from a title like "iPhone 18 Pro 256GB - Negro - Libre"; read them from the product payload if that stops holding.
+  const base = seed.items.storage ? await readPage(page, productUrl(seed.items.storage.find((i) => i.label === target.storage).productId)) : seed;
   const variants = new Map();
-  for (const sim of base.items.dual_sim.filter((s) => !config.excludedSims.includes(s.label))) {
-    const simPage = await readPage(page, productUrl(sim.productId));
-    for (const color of simPage.items.color.filter((c) => !target.excludedColors.includes(c.label))) {
+  const sims = base.items.dual_sim ?? [{ label: 'SIM única', productId: base.productId }];
+  for (const sim of sims.filter((s) => !config.excludedSims.includes(s.label))) {
+    const simPage = base.items.dual_sim ? await readPage(page, productUrl(sim.productId)) : base;
+    const colors = simPage.items.color ?? [{ label: simPage.title?.split(' - ')[1] ?? 'Color único', productId: simPage.productId }];
+    for (const color of colors.filter((c) => !target.excludedColors.includes(c.label))) {
       variants.set(color.productId, { model: target.model, color: color.label, sim: sim.label });
     }
   }
@@ -134,6 +138,10 @@ async function check(page, variants) {
     const target = config.targets.find((t) => t.model === model);
     const url = productUrl(productId, batteryQuery(10));
     const { isOutOfStock, offer, selected, items, text, image } = await readPage(page, url);
+    // Single-option models have no picker to read the selection from: fall back to what discovery found.
+    selected.color ??= variants.get(productId).color;
+    selected.dual_sim ??= variants.get(productId).sim;
+    selected.storage ??= target.storage;
     pages.push({ gradeItems: items.grades, text, model });
     // Both models share colour names, so photos are kept per model.
     images[model] ??= {};
@@ -144,7 +152,7 @@ async function check(page, variants) {
     const variant = `${selected.color} · ${selected.dual_sim}`;
     const fields = { model, color: selected.color, sim: selected.dual_sim, image };
     offers.push({ ...fields, id: offer.offerId, url, offer, grade: selected.grades, label: `${selected.grades} · ${variant} · ${offer.offerType.name}` });
-    const premium = items.grades.find((g) => g.parameters.grade.value === 9 && g.parameters.specialOfferType.value === NEW_BATTERY);
+    const premium = items.grades.find((g) => g.parameters.grade.value === 9 && g.parameters.specialOfferType?.value === NEW_BATTERY);
     if (premium) {
       const premiumOffer = { grade: premium.parameters.grade, offerType: premium.parameters.specialOfferType, price: premium.price };
       const premiumUrl = productUrl(premium.productId, batteryQuery(9));
