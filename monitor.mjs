@@ -4,15 +4,16 @@ import fs from 'node:fs';
 import http from 'node:http';
 
 const config = {
-  // maxPrice null: the model is only recorded, it never alerts. storage is each model's smallest capacity.
+  // storage is each model's smallest capacity; launchPrice is Apple's launch price in Spain for it.
+  // idealPrice is only the starting alert threshold: once one is saved from the web, ideal.json rules.
   targets: [
-    { model: 'iPhone 15 Pro', seedUrl: 'https://www.backmarket.es/es-es/p/iphone-15-pro', storage: '128 GB', maxPrice: Number(process.env.MAX_PRICE ?? 600), excludedColors: ['Titanio natural'] },
-    { model: 'iPhone 16 Pro', seedUrl: 'https://www.backmarket.es/es-es/p/iphone-16-pro', storage: '128 GB', maxPrice: null, excludedColors: [] },
-    { model: 'iPhone 17 Pro', seedUrl: 'https://www.backmarket.es/es-es/p/iphone-17-pro', storage: '256 GB', maxPrice: null, excludedColors: [] },
-    { model: 'iPhone 18 Pro', seedUrl: 'https://www.backmarket.es/es-es/p/iphone-18-pro', storage: '256 GB', maxPrice: null, excludedColors: [] },
+    { model: 'iPhone 15 Pro', seedUrl: 'https://www.backmarket.es/es-es/p/iphone-15-pro', storage: '128 GB', launchPrice: 1219, idealPrice: Number(process.env.MAX_PRICE ?? 600), excludedColors: ['Titanio natural'] },
+    { model: 'iPhone 16 Pro', seedUrl: 'https://www.backmarket.es/es-es/p/iphone-16-pro', storage: '128 GB', launchPrice: 1219, excludedColors: [] },
+    { model: 'iPhone 17 Pro', seedUrl: 'https://www.backmarket.es/es-es/p/iphone-17-pro', storage: '256 GB', launchPrice: 1319, excludedColors: [] },
+    { model: 'iPhone 18 Pro', seedUrl: 'https://www.backmarket.es/es-es/p/iphone-18-pro', storage: '256 GB', launchPrice: 1469, excludedColors: [] },
   ],
-  // Back Market grade values: 9 = Prémium, 10 = Excelente, 11 = Muy bueno, 12 = Correcto.
-  grades: [10],
+  // A model's ideal price applies to this grade with a new battery; other combinations need their own.
+  targetGrade: 'Excelente',
   // "SIM dual física" models have no Apple Intelligence.
   excludedSims: ['SIM dual física'],
   intervalMinutes: Number(process.env.INTERVAL_MINUTES ?? 60),
@@ -27,6 +28,7 @@ const dataDir = process.env.DATA_DIR ?? new URL('.', import.meta.url).pathname;
 const profileDir = `${dataDir}/.profile`;
 const seenFile = `${dataDir}/seen.json`;
 const pricesFile = `${dataDir}/prices.jsonl`;
+const idealFile = `${dataDir}/ideal.json`;
 const webFile = new URL('./web/index.html', import.meta.url).pathname;
 
 export function bestPromo(pageText, price) {
@@ -40,19 +42,32 @@ export function bestPromo(pageText, price) {
   return promos.sort((a, b) => b.discount - a.discount)[0] ?? null;
 }
 
-export function effectivePrice(offer, pageText) {
-  const price = Number(offer.price.amount);
-  const promo = bestPromo(pageText, price);
-  return { price, promo, finalPrice: Math.round((price - (promo?.discount ?? 0)) * 100) / 100 };
-}
-
 const euros = (n) => Number(n).toLocaleString('es-ES', { style: 'currency', currency: 'EUR' });
 
-export function alertText(o, { model, storage }) {
-  const lines = [`📱 ${model} · ${storage}`, `💶 ${euros(o.finalPrice)}`];
-  if (o.promo) lines.push(`🏷️ ${euros(o.price)} − código ${o.promo.code} (revisa sus condiciones)`);
-  lines.push(`⭐ ${o.grade}`, '🔋 Batería nueva', `🎨 ${o.color}`, `📶 ${o.sim}`);
-  if (o.offer.merchant?.company) lines.push(`🏪 ${o.offer.merchant.company}`);
+export const seriesKey = (r) => `${r.model}|${r.color}|${r.sim}|${r.grade}|${r.battery}`;
+
+// Ideal prices are keyed by model or by series; a series' own price wins over its model's.
+export function idealFor(ideal, r) {
+  return ideal[seriesKey(r)] ?? (r.grade === config.targetGrade && r.battery ? ideal[r.model] : null) ?? null;
+}
+
+// The web posts here: price null clears the key. Throws on anything that is not a known model or one of its series.
+export function setIdeal(ideal, key, price) {
+  const known = typeof key === 'string' && key.length < 200 && config.targets.some((t) => key === t.model || key.startsWith(`${t.model}|`));
+  if (!known || !(price === null || (Number.isFinite(price) && price > 0 && price < 100000))) throw new Error('bad ideal price');
+  const next = { ...ideal };
+  if (price === null) delete next[key];
+  else next[key] = price;
+  return next;
+}
+
+const readIdeal = () =>
+  fs.existsSync(idealFile) ? JSON.parse(fs.readFileSync(idealFile, 'utf8')) : Object.fromEntries(config.targets.filter((t) => t.idealPrice).map((t) => [t.model, t.idealPrice]));
+
+export function alertText(r, storage, ideal) {
+  const lines = [`📱 ${r.model} · ${storage}`, `💶 ${euros(r.finalPrice)}`];
+  if (r.code) lines.push(`🏷️ ${euros(r.price)} − código ${r.code} (revisa sus condiciones)`);
+  lines.push(`🎯 Precio ideal: ${euros(ideal)}`, `⭐ ${r.grade}`, `🔋 Batería ${r.battery ? 'nueva' : 'original'}`, `🎨 ${r.color}`, `📶 ${r.sim}`);
   return lines.join('\n');
 }
 
@@ -77,10 +92,6 @@ export function observations(gradeItems, variants, pageText, t, images = {}) {
         image: images[variant.color] ?? null,
       };
     });
-}
-
-export function isMatch(offer, finalPrice, { maxPrice, grades }) {
-  return offer.offerType?.value === NEW_BATTERY && grades.includes(offer.grade?.value) && maxPrice != null && finalPrice < maxPrice;
 }
 
 const log = (...args) => console.log(new Date().toLocaleString('es-ES'), ...args);
@@ -129,49 +140,27 @@ async function discoverVariants(page, target) {
   return variants;
 }
 
-// One page per variant: the Excelente + new battery page also lists the other grades with new battery.
+// One page per variant: the Excelente + new battery page also lists the other grades.
 async function check(page, variants) {
-  const offers = [];
   const pages = [];
   const images = {};
-  for (const [productId, { model }] of variants) {
-    const target = config.targets.find((t) => t.model === model);
-    const url = productUrl(productId, batteryQuery(10));
-    const { isOutOfStock, offer, selected, items, text, image } = await readPage(page, url);
-    // Single-option models have no picker to read the selection from: fall back to what discovery found.
-    selected.color ??= variants.get(productId).color;
-    selected.dual_sim ??= variants.get(productId).sim;
-    selected.storage ??= target.storage;
+  for (const [productId, { model, color }] of variants) {
+    const { selected, items, text, image } = await readPage(page, productUrl(productId, batteryQuery(10)));
     pages.push({ gradeItems: items.grades, text, model });
-    // Both models share colour names, so photos are kept per model.
+    // Models share colour names, so photos are kept per model. The site can fall back to a sibling variant, and single-option models have no colour picker.
     images[model] ??= {};
-    if (image && selected.color) images[model][selected.color] ??= image;
-    // The site can fall back to a sibling variant: keep only what it actually shows.
-    const excluded = config.excludedSims.includes(selected.dual_sim) || target.excludedColors.includes(selected.color);
-    if (isOutOfStock || !offer || selected.storage !== target.storage || excluded) continue;
-    const variant = `${selected.color} · ${selected.dual_sim}`;
-    const fields = { model, color: selected.color, sim: selected.dual_sim, image };
-    offers.push({ ...fields, id: offer.offerId, url, offer, grade: selected.grades, label: `${selected.grades} · ${variant} · ${offer.offerType.name}` });
-    const premium = items.grades.find((g) => g.parameters.grade.value === 9 && g.parameters.specialOfferType?.value === NEW_BATTERY);
-    if (premium) {
-      const premiumOffer = { grade: premium.parameters.grade, offerType: premium.parameters.specialOfferType, price: premium.price };
-      const premiumUrl = productUrl(premium.productId, batteryQuery(9));
-      const premiumFields = { ...(variants.get(premium.productId) ?? fields), image: null };
-      const premiumLabel = `Prémium · ${premiumFields.color} · ${premiumFields.sim} · NEW_BATTERY`;
-      offers.push({ ...premiumFields, id: `${premium.productId}-9`, url: premiumUrl, offer: premiumOffer, grade: 'Prémium', label: premiumLabel });
-    }
+    if (image) images[model][selected.color ?? color] ??= image;
   }
-  // The promo banner is site-wide but not on every page when it is read, so every offer gets the codes of the whole check.
+  // The promo banner is site-wide but not on every page when it is read, so every price gets the codes of the whole check.
   const promoText = pages.map((p) => p.text).join('\n');
-  for (const o of offers) o.text = promoText;
   const t = new Date().toISOString();
   const series = new Map();
   for (const p of pages) {
-    for (const o of observations(p.gradeItems, variants, promoText, t, images[p.model])) series.set(`${o.model}|${o.color}|${o.sim}|${o.grade}|${o.battery}`, o);
+    for (const o of observations(p.gradeItems, variants, promoText, t, images[p.model])) series.set(seriesKey(o), o);
   }
-  for (const o of offers) o.image ??= images[o.model][o.color] ?? null;
-  fs.appendFileSync(pricesFile, [...series.values()].map((o) => `${JSON.stringify(o)}\n`).join(''));
-  return offers;
+  const rows = [...series.values()];
+  fs.appendFileSync(pricesFile, rows.map((o) => `${JSON.stringify(o)}\n`).join(''));
+  return rows;
 }
 
 export function startServer() {
@@ -181,7 +170,36 @@ export function startServer() {
       if (path === '/health') return res.end('ok');
       if (path === '/config.json') {
         res.setHeader('content-type', 'application/json');
-        return res.end(JSON.stringify({ models: config.targets.map(({ model, storage, maxPrice }) => ({ model, storage, maxPrice })), grades: config.grades, intervalMinutes: config.intervalMinutes }));
+        return res.end(JSON.stringify({ models: config.targets.map(({ model, storage, launchPrice }) => ({ model, storage, launchPrice })), grade: config.targetGrade, intervalMinutes: config.intervalMinutes }));
+      }
+      if (path === '/ideal.json' && req.method === 'GET') {
+        res.setHeader('content-type', 'application/json');
+        return res.end(JSON.stringify(readIdeal()));
+      }
+      if (path === '/ideal.json' && req.method === 'POST') {
+        // A JSON content type makes browsers preflight cross-site requests, and no preflight is answered: other sites cannot write here.
+        if (!req.headers['content-type']?.startsWith('application/json')) {
+          res.statusCode = 415;
+          return res.end('json only');
+        }
+        let body = '';
+        req.on('data', (chunk) => {
+          body += chunk;
+          if (body.length > 1000) req.destroy();
+        });
+        req.on('end', () => {
+          try {
+            const { key, price } = JSON.parse(body);
+            const ideal = setIdeal(readIdeal(), key, price);
+            fs.writeFileSync(idealFile, JSON.stringify(ideal, null, 2));
+            res.setHeader('content-type', 'application/json');
+            res.end(JSON.stringify(ideal));
+          } catch {
+            res.statusCode = 400;
+            res.end('bad request');
+          }
+        });
+        return;
       }
       if (path === '/prices.jsonl') {
         res.setHeader('content-type', 'application/x-ndjson; charset=utf-8');
@@ -229,8 +247,7 @@ async function main() {
     args: ['--disable-blink-features=AutomationControlled', '--window-position=-2400,-2400', '--window-size=1280,900', '--disable-dev-shm-usage'],
   });
   const page = context.pages()[0] ?? (await context.newPage());
-  const targets = config.targets.map((t) => `${t.model} ${t.storage} ${t.maxPrice == null ? '(record only)' : `< ${t.maxPrice} € after promo codes`}`).join(', ');
-  log(`Monitor started: ${targets}; grades ${config.grades}, new battery, every ${config.intervalMinutes} min`);
+  log(`Monitor started: ${config.targets.map((t) => `${t.model} ${t.storage}`).join(', ')}; alerts below the ideal prices after promo codes, every ${config.intervalMinutes} min`);
   if (!config.telegram.token) log('TELEGRAM_BOT_TOKEN not set: macOS notifications only');
 
   startServer();
@@ -250,27 +267,22 @@ async function main() {
         }
       }
       if (!variants.size) throw new Error('no variants found for any model');
-      const offers = await check(page, variants);
+      const rows = await check(page, variants);
       if (failures >= 3) await notify(`✅ El monitor vuelve a funcionar tras ${failures} fallos.`);
       failures = 0;
-      const priced = offers
-        .filter((o) => o.offer.offerType?.value === NEW_BATTERY && config.grades.includes(o.offer.grade?.value))
-        .map((o) => ({ ...o, ...effectivePrice(o.offer, o.text) }))
-        .sort((a, b) => a.finalPrice - b.finalPrice);
-      if (process.env.DEBUG) priced.forEach((o) => log(o.price, '→', o.finalPrice, o.promo?.code ?? '', o.label));
-      log(`${offers.length} offers read.`);
-      for (const target of config.targets) {
-        const mine = priced.filter((o) => o.model === target.model);
-        const cheapest = mine[0];
-        log(`${target.model}: cheapest with new battery: ${cheapest ? `${cheapest.finalPrice} € (${cheapest.price} €${cheapest.promo ? ` − código ${cheapest.promo.code}` : ''}, ${cheapest.label})` : 'none'}`);
-        for (const o of mine.filter((o) => isMatch(o.offer, o.finalPrice, { maxPrice: target.maxPrice, grades: config.grades }))) {
-          if (seen[o.id] <= o.finalPrice) continue;
-          seen[o.id] = o.finalPrice;
-          fs.writeFileSync(seenFile, JSON.stringify(seen, null, 2));
-          const promo = o.promo ? ` (${o.price} € con código ${o.promo.code}; revisa sus condiciones)` : '';
-          log(`MATCH ${o.finalPrice} €${promo} · ${target.model} · ${o.label} · ${o.offer.merchant?.company ?? ''} · ${o.url}`);
-          await notify(alertText(o, target), o.url, o.image);
-        }
+      log(`${rows.length} prices read.`);
+      for (const { model } of config.targets) {
+        const cheapest = rows.filter((r) => r.model === model && r.grade === config.targetGrade && r.battery).sort((a, b) => a.finalPrice - b.finalPrice)[0];
+        log(`${model}: cheapest ${config.targetGrade} with new battery: ${cheapest ? `${cheapest.finalPrice} € (${cheapest.color} · ${cheapest.sim})` : 'none'}`);
+      }
+      const ideal = readIdeal();
+      for (const r of rows) {
+        const limit = idealFor(ideal, r);
+        if (limit == null || r.finalPrice >= limit || seen[seriesKey(r)] <= r.finalPrice) continue;
+        seen[seriesKey(r)] = r.finalPrice;
+        fs.writeFileSync(seenFile, JSON.stringify(seen, null, 2));
+        log(`MATCH ${r.finalPrice} € < ${limit} € · ${seriesKey(r)} · ${r.url}`);
+        await notify(alertText(r, config.targets.find((t) => t.model === r.model).storage, limit), r.url, r.image);
       }
     } catch (e) {
       failures++;

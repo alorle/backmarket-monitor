@@ -64,7 +64,7 @@
       .summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(420px, 100%), 1fr)); gap: 20px; }
       .hero { display: grid; grid-template-columns: 112px 1fr; gap: 20px; align-items: center; }
       .hero .photo { width: 112px; height: 132px; }
-      .hero .eyebrow { font-size: 13px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-secondary); }
+      .eyebrow { font-size: 13px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-secondary); }
       .hero .price { font-size: 40px; margin: 2px 0 4px; }
       .hero .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-top: 12px; }
 
@@ -85,6 +85,12 @@
       .card .name { font-weight: 600; line-height: 1.3; }
       .card .price { font-size: 26px; }
       .down { color: var(--good); font-weight: 600; }
+      .ideal { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 13px; color: var(--text-secondary); }
+      .ideal span { display: inline-flex; align-items: center; gap: 4px; }
+      .ideal input { font: inherit; font-variant-numeric: tabular-nums; width: 76px; padding: 4px 8px; text-align: right; border: 1px solid var(--grid); border-radius: 8px; background: var(--surface-1); color: var(--text-primary); }
+      .ideal input:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+      .ideal.model { justify-content: flex-start; flex-wrap: wrap; margin-top: 12px; font-size: 14px; color: var(--text-primary); }
+      .card.hit { border-color: var(--good); }
       .swatch { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; }
       .spark { width: 100%; height: 36px; display: block; }
       .chart { position: relative; height: 360px; margin-top: 16px; }
@@ -120,7 +126,10 @@
 
         <section class="panel">
           <h2>Precios ahora</h2>
+          <div class="muted small" id="launchNote"></div>
           <div class="seg" id="states" role="group" aria-label="Estado y batería"></div>
+          <div id="modelIdeal"></div>
+          <div class="muted small" id="saveStatus" role="status">Recibes un aviso por Telegram cuando el precio final baja del precio ideal. Cada combinación puede tener el suyo; si lo dejas vacío, usa el del modelo.</div>
           <div class="cards" id="cards"></div>
         </section>
 
@@ -147,10 +156,9 @@
 
     <script>
       const GRADE_ORDER = ['Prémium', 'Excelente', 'Muy bueno', 'Correcto'];
-      const GRADE_NAMES = { 9: 'Prémium', 10: 'Excelente', 11: 'Muy bueno', 12: 'Correcto' };
       const RANGES = [['7', '7 días'], ['30', '30 días'], ['0', 'Todo']];
       const css = (v) => getComputedStyle(document.querySelector('.viz-root')).getPropertyValue(v).trim();
-      const eur = (n) => n.toLocaleString('es-ES', { style: 'currency', currency: 'EUR', maximumFractionDigits: n % 1 ? 2 : 0 });
+      const eur = (n) => n.toLocaleString('es-ES', { style: 'currency', currency: 'EUR', maximumFractionDigits: n % 1 ? 2 : 0, useGrouping: 'always' });
       const day = (t) => new Date(t).toLocaleDateString('es-ES', { weekday: 'short', day: 'numeric', month: 'short' });
       const time = (t) => new Date(t).toLocaleString('es-ES', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
       const ago = (t) => { const m = Math.round((Date.now() - Date.parse(t)) / 60000); return m < 60 ? `hace ${m} min` : `hace ${Math.round(m / 60)} h`; };
@@ -159,17 +167,22 @@
       const stateLabel = (k) => { const [g, b] = k.split('|'); return `${g} · ${b === 'true' ? 'batería nueva' : 'batería original'}`; };
       const combo = (r) => `${r.color} · ${r.sim}`;
 
-      let cfg, all = [], rows = [], combos = [], images = {}, lastCheck, model, state, range = '30', chart;
+      let cfg, ideal = {}, all = [], rows = [], combos = [], images = {}, lastCheck, model, state, range = '30', chart;
 
-      const targetGrades = () => cfg.grades.map((g) => GRADE_NAMES[g]);
-      const isTarget = (r) => r.battery && targetGrades().includes(r.grade);
-      const maxPrice = () => cfg.models.find((m) => m.model === model).maxPrice;
+      const isTarget = (r) => r.battery && r.grade === cfg.grade;
+      const seriesKey = (r) => `${r.model}|${r.color}|${r.sim}|${r.grade}|${r.battery}`;
+      // Same rule as the monitor: a combination's own ideal price wins; the model's covers only the target state.
+      const idealFor = (r) => ideal[seriesKey(r)] ?? (isTarget(r) ? ideal[r.model] : null) ?? null;
+      const launch = (m) => cfg.models.find((x) => x.model === m).launchPrice;
+      const vsLaunch = (r, short) => { const d = Math.round((1 - r.finalPrice / launch(r.model)) * 100); return `${Math.abs(d)} % ${d < 0 ? 'más' : 'menos'} que ${short ? '' : `los ${eur(launch(r.model))} `}de salida`; };
+      const idealInput = (key, label, inherited) => `<span><input type="number" inputmode="decimal" min="1" step="1" data-ideal="${esc(key)}" value="${ideal[key] ?? ''}" placeholder="${inherited ?? '—'}" aria-label="${esc(label)}"> €</span>`;
       const color = (c) => css(`--s${(combos.indexOf(c) % 8) + 1}`);
       const priceLine = (r) => (r.code ? `${eur(r.price)} − código ${esc(r.code)}` : 'sin código promocional');
       const photo = (r, alt) => { const src = images[`${r.model}|${r.color}`]; return src ? `<img class="photo" src="${esc(src)}" alt="${esc(alt)}">` : '<div></div>'; };
 
       async function load() {
         cfg = await (await fetch('config.json')).json();
+        ideal = await (await fetch('ideal.json')).json();
         const text = await (await fetch('prices.jsonl')).text();
         const known = cfg.models.map((m) => m.model);
         all = text.split('\n').filter(Boolean).map((l) => JSON.parse(l)).filter((r) => known.includes(r.model));
@@ -195,7 +208,7 @@
           const [ga, ba] = a.split('|'), [gb, bb] = b.split('|');
           return (bb === 'true') - (ba === 'true') || GRADE_ORDER.indexOf(ga) - GRADE_ORDER.indexOf(gb);
         });
-        state = states.find((k) => k === `${targetGrades()[0]}|true`) ?? states[0];
+        state = states.find((k) => k === `${cfg.grade}|true`) ?? states[0];
         renderButtons('states', states.map((k) => [k, stateLabel(k)]), () => state, (k) => { state = k; render(); });
         render();
       }
@@ -214,13 +227,14 @@
           const target = all.filter((r) => r.model === m.model && isTarget(r));
           const best = target.filter((r) => r.t === lastCheck).sort((a, b) => a.finalPrice - b.finalPrice)[0];
           const eyebrow = `<div class="eyebrow">${esc(m.model)} · ${esc(m.storage)}</div>`;
-          const goal = `${targetGrades().join(' o ')} · batería nueva`;
+          const goal = `${cfg.grade} · batería nueva`;
           if (!best) return `<article class="panel">${eyebrow}<div class="muted">${goal}</div><div class="muted" style="margin-top:12px">Sin ofertas en la última comprobación.</div></article>`;
           const low = target.reduce((a, b) => (b.finalPrice < a.finalPrice ? b : a));
-          const gap = m.maxPrice == null ? null : best.finalPrice - m.maxPrice;
+          const limit = idealFor(best);
+          const gap = limit == null ? null : best.finalPrice - limit;
           const badge = gap == null
-            ? '<span class="badge">Solo seguimiento</span>'
-            : `<span class="badge ${gap < 0 ? 'good' : ''}">${gap < 0 ? `✓ ${eur(-gap)} por debajo de ${eur(m.maxPrice)}` : `Faltan ${eur(gap)} para ${eur(m.maxPrice)}`}</span>`;
+            ? '<span class="badge">Sin precio ideal</span>'
+            : `<span class="badge ${gap < 0 ? 'good' : ''}">${gap < 0 ? `✓ ${eur(-gap)} por debajo de ${eur(limit)}` : `Faltan ${eur(gap)} para ${eur(limit)}`}</span>`;
           return `
             <article class="panel hero">
               ${photo(best, `${m.model} en ${best.color}`)}
@@ -229,6 +243,7 @@
                 <div class="price">${eur(best.finalPrice)}</div>
                 <div>${esc(best.color)} · ${esc(best.sim)}</div>
                 <div class="muted small">${goal} · ${priceLine(best)}</div>
+                <div class="muted small">${vsLaunch(best)}</div>
                 <div class="muted small">Mínimo registrado: ${eur(low.finalPrice)} el ${day(low.t)}</div>
                 <div class="row">${badge}<a class="buy" href="${esc(best.url)}" target="_blank" rel="noopener">Comprar</a></div>
               </div>
@@ -249,7 +264,10 @@
         const since = Number(range) ? Date.now() - Number(range) * 864e5 : 0;
         const data = rows.filter((r) => stateKey(r) === state);
         const inRange = data.filter((r) => Date.parse(r.t) >= since);
-        const goal = isTarget({ grade: state.split('|')[0], battery: state.endsWith('true') }) ? maxPrice() : null;
+        const targetState = isTarget({ grade: state.split('|')[0], battery: state.endsWith('true') });
+        const goal = targetState ? ideal[model] ?? null : null;
+        document.getElementById('launchNote').textContent = `Precio oficial de salida en España: ${eur(launch(model))}.`;
+        document.getElementById('modelIdeal').innerHTML = `<label class="ideal model">Precio ideal del ${esc(model)} en ${esc(cfg.grade)} con batería nueva ${idealInput(model, `Precio ideal del ${model}`)}</label>`;
 
         const latest = new Map();
         for (const r of data) latest.set(combo(r), r);
@@ -262,20 +280,21 @@
             const delta = dayAgo && dayAgo !== r ? r.finalPrice - dayAgo.finalPrice : 0;
             const trend = !dayAgo || dayAgo === r ? '' : delta === 0 ? 'Sin cambios en 24 h' : `<span class="${delta < 0 ? 'down' : ''}">${delta < 0 ? '▼' : '▲'} ${eur(Math.abs(delta))}</span> en 24 h`;
             return `
-              <article class="card ${live ? '' : 'stale'}">
+              <article class="card ${live ? '' : 'stale'} ${live && idealFor(r) != null && r.finalPrice < idealFor(r) ? 'hit' : ''}">
                 <div class="top">
                   ${photo(r, r.color)}
                   <div><div class="name"><span class="swatch" style="background:${color(combo(r))}"></span>${esc(r.color)}</div><div class="muted small">${esc(r.sim)}</div></div>
                 </div>
-                <div><div class="price">${eur(r.finalPrice)}</div><div class="muted small">${priceLine(r)}</div></div>
+                <div><div class="price">${eur(r.finalPrice)}</div><div class="muted small">${priceLine(r)}</div><div class="muted small">${vsLaunch(r, true)}</div></div>
                 <div class="small muted">${live ? trend || '&nbsp;' : `Sin oferta ahora · último precio el ${day(r.t)}`}</div>
                 ${sparkline(series.filter((x) => Date.parse(x.t) >= Date.now() - 7 * 864e5).map((x) => ({ x: Date.parse(x.t), y: x.finalPrice })), color(combo(r)))}
+                <label class="ideal">Precio ideal ${idealInput(seriesKey(r), `Precio ideal de ${combo(r)}`, targetState ? ideal[model] : null)}</label>
                 ${live ? `<a class="buy" href="${esc(r.url)}" target="_blank" rel="noopener">Comprar</a>` : ''}
               </article>`;
           })
           .join('') || '<div class="muted">Todavía no hay datos de este modelo.</div>';
 
-        document.getElementById('chartNote').textContent = `Precio con el mejor código promocional.${goal == null ? '' : ` La línea discontinua es el objetivo de ${eur(goal)}.`}`;
+        document.getElementById('chartNote').textContent = `Precio con el mejor código promocional.${goal == null ? '' : ` La línea discontinua es el precio ideal del modelo, ${eur(goal)}.`}`;
         const series = [...new Set(inRange.map(combo))].sort();
         const xs = inRange.map((r) => Date.parse(r.t));
         const datasets = series.map((c) => ({
@@ -330,6 +349,17 @@
           })
           .join('') || '<tr><td colspan="5" class="muted">Sin datos en este periodo.</td></tr>';
       }
+
+      document.addEventListener('change', async (e) => {
+        const key = e.target.dataset?.ideal;
+        if (!key) return;
+        const status = document.getElementById('saveStatus');
+        const res = await fetch('ideal.json', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ key, price: e.target.value === '' ? null : Number(e.target.value) }) }).catch(() => null);
+        if (res?.ok) ideal = await res.json();
+        status.textContent = res?.ok ? 'Precio ideal guardado. Se aplica desde la próxima comprobación.' : 'No se ha podido guardar el precio ideal.';
+        renderSummary();
+        render();
+      });
 
       matchMedia('(prefers-color-scheme: dark)').addEventListener('change', render);
       load();

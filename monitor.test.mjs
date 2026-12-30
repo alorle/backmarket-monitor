@@ -1,20 +1,25 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { isMatch, bestPromo, effectivePrice, alertText, observations } from './monitor.mjs';
+import { bestPromo, alertText, observations, idealFor, setIdeal } from './monitor.mjs';
 
-const criteria = { maxPrice: 650, grades: [10, 9] };
-const offer = (grade, offerType, amount) => ({ grade: { value: grade }, offerType: { value: offerType }, price: { amount } });
+const row = { model: 'iPhone 15 Pro', color: 'Titanio blanco', sim: 'eSIM', grade: 'Excelente', battery: true };
 
-test('matches Excelente or Prémium with new battery under the limit', () => {
-  assert.ok(isMatch(offer(10, 7, '700.00'), 649.99, criteria));
-  assert.ok(isMatch(offer(9, 7, '600.00'), 600, criteria));
+test('a model ideal price covers only Excelente with new battery, and a series price wins', () => {
+  const ideal = { 'iPhone 15 Pro': 600, 'iPhone 15 Pro|Titanio blanco|eSIM|Excelente|true': 580, 'iPhone 15 Pro|Titanio blanco|eSIM|Muy bueno|false': 450 };
+  assert.equal(idealFor(ideal, row), 580);
+  assert.equal(idealFor(ideal, { ...row, color: 'Titanio azul' }), 600);
+  assert.equal(idealFor(ideal, { ...row, grade: 'Muy bueno', battery: false }), 450);
+  assert.equal(idealFor(ideal, { ...row, battery: false }), null);
+  assert.equal(idealFor(ideal, { ...row, model: 'iPhone 16 Pro' }), null);
 });
 
-test('rejects wrong grade, no new battery or price at the limit', () => {
-  assert.ok(!isMatch(offer(11, 7, '500.00'), 500, criteria));
-  assert.ok(!isMatch(offer(10, 0, '500.00'), 500, criteria));
-  assert.ok(!isMatch(offer(10, 7, '650.00'), 650, criteria));
-  assert.ok(!isMatch(offer(10, 7, '1.00'), 1, { ...criteria, maxPrice: null }));
+test('setIdeal sets and clears known keys and rejects the rest', () => {
+  assert.deepEqual(setIdeal({}, 'iPhone 16 Pro', 700), { 'iPhone 16 Pro': 700 });
+  assert.deepEqual(setIdeal({ 'iPhone 16 Pro': 700 }, 'iPhone 16 Pro', null), {});
+  assert.deepEqual(setIdeal({}, 'iPhone 16 Pro|Titanio negro|eSIM|Excelente|true', 650.5), { 'iPhone 16 Pro|Titanio negro|eSIM|Excelente|true': 650.5 });
+  for (const [key, price] of [['Galaxy S25', 500], ['__proto__', 500], [42, 500], ['iPhone 16 Pro', '700'], ['iPhone 16 Pro', -1], ['iPhone 16 Pro', Infinity], ['iPhone 16 Pro', undefined]]) {
+    assert.throws(() => setIdeal({}, key, price));
+  }
 });
 
 test('reads percentage and fixed-amount promo codes and keeps the best one', () => {
@@ -24,36 +29,23 @@ test('reads percentage and fixed-amount promo codes and keeps the best one', () 
   assert.equal(bestPromo('Sin promociones hoy', 680), null);
 });
 
-test('effective price subtracts the best promo', () => {
-  const page = '5%* extra en iPhone 15-17 y Galaxy hasta el 20/12 - código REGALO5';
-  assert.equal(effectivePrice(offer(10, 7, '684.00'), page).finalPrice, 649.8);
-  assert.equal(effectivePrice(offer(10, 7, '684.00'), '').finalPrice, 684);
-});
-
 test('alert text lists the deal one field per line', () => {
-  const o = {
-    price: 799,
-    finalPrice: 759.05,
-    promo: { code: 'REGALO5' },
-    grade: 'Excelente',
-    color: 'Titanio blanco',
-    sim: 'eSIM',
-    offer: { merchant: { company: 'Pheonix' } },
-  };
+  const r = { ...row, price: 799, finalPrice: 759.05, code: 'REGALO5' };
   assert.equal(
-    alertText(o, { model: 'iPhone 15 Pro', storage: '128 GB' }),
+    alertText(r, '128 GB', 780),
     [
       '📱 iPhone 15 Pro · 128 GB',
       '💶 759,05\u00a0€',
       '🏷️ 799,00\u00a0€ − código REGALO5 (revisa sus condiciones)',
+      '🎯 Precio ideal: 780,00\u00a0€',
       '⭐ Excelente',
       '🔋 Batería nueva',
       '🎨 Titanio blanco',
       '📶 eSIM',
-      '🏪 Pheonix',
     ].join('\n'),
   );
-  assert.ok(!alertText({ ...o, promo: null, offer: {} }, { model: 'iPhone 15 Pro', storage: '128 GB' }).includes('🏷️'));
+  const plain = alertText({ ...r, code: null, battery: false }, '128 GB', 780);
+  assert.ok(!plain.includes('🏷️') && plain.includes('🔋 Batería original'));
 });
 
 test('observations label each grade item by its own variant and skip unknown ones', () => {
