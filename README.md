@@ -1,6 +1,6 @@
 # backmarket-monitor
 
-Vigila en backmarket.es el iPhone 15 Pro de 128 GB en Titanio negro, azul o blanco, en estado Excelente o Prémium con batería nueva, por menos de 600 €. Cada hora (±10 %) abre Chrome fuera de la pantalla y lee el precio de cada variante. Si alguna cumple, avisa por Telegram.
+Vigila en backmarket.es el iPhone 15 Pro y el iPhone 16 Pro de 128 GB, en estado Excelente con batería nueva. Cada hora (±10 %) abre Chrome fuera de la pantalla y lee el precio de cada variante. Avisa por Telegram cuando un iPhone 15 Pro en Titanio negro, azul o blanco baja de 600 €. El iPhone 16 Pro no tiene precio objetivo: solo se registra su precio, en todos los colores.
 
 ## Uso
 
@@ -14,7 +14,7 @@ Se despliega en alvi-server con el rol `alorle.home.backmarket_monitor` de homes
 
 Cada comprobación añade a `$DATA_DIR/prices.jsonl` una línea por combinación de color, SIM, estado y tipo de batería. Los datos de Excelente con batería nueva son exactos para cada variante. Los demás estados salen del selector de estados, que apunta a la variante más cercana con stock (a veces de otro color), así que su cobertura es parcial. Cada línea tiene la hora, el precio, el precio final con el mejor código y el código.
 
-El mismo proceso sirve en `PORT` (8080) un dashboard con la mejor oferta del objetivo, una tarjeta por combinación (foto del color, precio, tendencia de 24 h y enlace de compra), la evolución del precio y una tabla de mínimos por día. Rutas: `/`, `/prices.jsonl`, `/config.json` y `/health`. Cada fila del histórico guarda también el modelo, el enlace de compra y la foto de catálogo del color.
+El mismo proceso sirve en `PORT` (8080) un dashboard con la mejor oferta de cada modelo y, para el modelo elegido, una tarjeta por combinación (foto del color, precio, tendencia de 24 h y enlace de compra), la evolución del precio y una tabla de mínimos por día. Rutas: `/`, `/prices.jsonl`, `/config.json` y `/health`. Cada fila del histórico guarda también el modelo, el enlace de compra y la foto de catálogo del color.
 
 Los avisos de Telegram llevan la foto del color y el botón «Abrir en Back Market».
 
@@ -26,12 +26,12 @@ Los avisos de Telegram llevan la foto del color y el botón «Abrir en Back Mark
 
 Variables de entorno:
 
-- `MAX_PRICE` (600): precio máximo estricto, después de aplicar el mejor código promocional de la página.
+- `MAX_PRICE` (600): precio máximo estricto del iPhone 15 Pro, después de aplicar el mejor código promocional de la página.
 - `INTERVAL_MINUTES` (60): minutos entre comprobaciones.
 - `PORT` (8080): puerto de la web.
 - `DEBUG=1`: escribe en el log todas las ofertas leídas.
 
-El resto (modelo, capacidad, estados, colores y SIM excluidos, pausa entre páginas) está en el objeto `config` de `monitor.mjs`.
+El resto (modelos con su precio objetivo y colores excluidos, capacidad, estados, SIM excluidas, pausa entre páginas) está en el objeto `config` de `monitor.mjs`. Un modelo con `maxPrice: null` se registra pero nunca avisa.
 
 ## Códigos promocionales
 
@@ -44,6 +44,6 @@ Si Cloudflare bloquea el acceso, el monitor duplica la espera en cada fallo, has
 ## Cómo funciona
 
 - La página de producto de Back Market lleva en el payload de Nuxt (`pp-pickers`) la oferta seleccionada: `selectedOffer` con precio, estado (`grade`: 9 Prémium, 10 Excelente, 11 Muy bueno, 12 Correcto) y tipo de oferta (`offerType` 7 = batería nueva).
-- Al arrancar descubre las variantes de 128 GB (color × tipo de SIM). En cada ciclo carga una página por variante, `/p/gb/<productId>?l=10&offerType=7`; esa página también da el precio de Prémium con batería nueva, si existe. Acepta la oferta solo si `selectedOffer` es de batería nueva, del estado pedido y por debajo del precio. Si la variante no existe, la web muestra otra y el filtro la descarta.
+- Al arrancar descubre las variantes de 128 GB (color × tipo de SIM) de cada modelo. En cada ciclo carga una página por variante, `/p/gb/<productId>?l=10&offerType=7`; esa página también da el precio de los demás estados, que se guarda en el histórico. Acepta la oferta solo si `selectedOffer` es de batería nueva, del estado pedido y por debajo del precio. Si la variante no existe, la web muestra otra y el filtro la descarta.
 - `$DATA_DIR/seen.json` guarda las ofertas ya notificadas: solo vuelve a avisar si el precio baja.
 - `$DATA_DIR/.profile/` es el perfil de Chrome; conserva las cookies que pasan la verificación anti-bot de Back Market. 

@@ -4,15 +4,16 @@ import fs from 'node:fs';
 import http from 'node:http';
 
 const config = {
-  model: 'iPhone 15 Pro',
-  seedUrl: 'https://www.backmarket.es/es-es/p/iphone-15-pro',
+  // maxPrice null: the model is only recorded, it never alerts.
+  targets: [
+    { model: 'iPhone 15 Pro', seedUrl: 'https://www.backmarket.es/es-es/p/iphone-15-pro', maxPrice: Number(process.env.MAX_PRICE ?? 600), excludedColors: ['Titanio natural'] },
+    { model: 'iPhone 16 Pro', seedUrl: 'https://www.backmarket.es/es-es/p/iphone-16-pro', maxPrice: null, excludedColors: [] },
+  ],
   storage: '128 GB',
-  maxPrice: Number(process.env.MAX_PRICE ?? 600),
   // Back Market grade values: 9 = Prémium, 10 = Excelente, 11 = Muy bueno, 12 = Correcto.
-  grades: [10, 9],
+  grades: [10],
   // "SIM dual física" models have no Apple Intelligence.
   excludedSims: ['SIM dual física'],
-  excludedColors: ['Titanio natural'],
   intervalMinutes: Number(process.env.INTERVAL_MINUTES ?? 60),
   maxBackoffMinutes: 8 * 60,
   pageDelaySeconds: [5, 15],
@@ -78,7 +79,7 @@ export function observations(gradeItems, variants, pageText, t, images = {}) {
 }
 
 export function isMatch(offer, finalPrice, { maxPrice, grades }) {
-  return offer.offerType?.value === NEW_BATTERY && grades.includes(offer.grade?.value) && finalPrice < maxPrice;
+  return offer.offerType?.value === NEW_BATTERY && grades.includes(offer.grade?.value) && maxPrice != null && finalPrice < maxPrice;
 }
 
 const log = (...args) => console.log(new Date().toLocaleString('es-ES'), ...args);
@@ -109,15 +110,15 @@ async function readPage(page, url) {
 const productUrl = (productId, query = '') => `https://www.backmarket.es/es-es/p/gb/${productId}${query}`;
 const batteryQuery = (grade) => `?l=${grade}&offerType=${NEW_BATTERY}`;
 
-async function discoverVariants(page) {
-  const seed = await readPage(page, config.seedUrl);
+async function discoverVariants(page, target) {
+  const seed = await readPage(page, target.seedUrl);
   const storageId = seed.items.storage.find((i) => i.label === config.storage).productId;
   const base = await readPage(page, productUrl(storageId));
   const variants = new Map();
   for (const sim of base.items.dual_sim.filter((s) => !config.excludedSims.includes(s.label))) {
     const simPage = await readPage(page, productUrl(sim.productId));
-    for (const color of simPage.items.color.filter((c) => !config.excludedColors.includes(c.label))) {
-      variants.set(color.productId, { color: color.label, sim: sim.label });
+    for (const color of simPage.items.color.filter((c) => !target.excludedColors.includes(c.label))) {
+      variants.set(color.productId, { model: target.model, color: color.label, sim: sim.label });
     }
   }
   return variants;
@@ -128,16 +129,19 @@ async function check(page, variants) {
   const offers = [];
   const pages = [];
   const images = {};
-  for (const productId of variants.keys()) {
+  for (const [productId, { model }] of variants) {
+    const target = config.targets.find((t) => t.model === model);
     const url = productUrl(productId, batteryQuery(10));
     const { isOutOfStock, offer, selected, items, text, image } = await readPage(page, url);
-    pages.push({ gradeItems: items.grades, text });
-    if (image && selected.color) images[selected.color] ??= image;
+    pages.push({ gradeItems: items.grades, text, model });
+    // Both models share colour names, so photos are kept per model.
+    images[model] ??= {};
+    if (image && selected.color) images[model][selected.color] ??= image;
     // The site can fall back to a sibling variant: keep only what it actually shows.
-    const excluded = config.excludedSims.includes(selected.dual_sim) || config.excludedColors.includes(selected.color);
+    const excluded = config.excludedSims.includes(selected.dual_sim) || target.excludedColors.includes(selected.color);
     if (isOutOfStock || !offer || selected.storage !== config.storage || excluded) continue;
     const variant = `${selected.color} · ${selected.dual_sim}`;
-    const fields = { color: selected.color, sim: selected.dual_sim, image };
+    const fields = { model, color: selected.color, sim: selected.dual_sim, image };
     offers.push({ ...fields, id: offer.offerId, url, offer, grade: selected.grades, label: `${selected.grades} · ${variant} · ${offer.offerType.name}` });
     const premium = items.grades.find((g) => g.parameters.grade.value === 9 && g.parameters.specialOfferType.value === NEW_BATTERY);
     if (premium) {
@@ -154,9 +158,9 @@ async function check(page, variants) {
   const t = new Date().toISOString();
   const series = new Map();
   for (const p of pages) {
-    for (const o of observations(p.gradeItems, variants, promoText, t, images)) series.set(`${o.color}|${o.sim}|${o.grade}|${o.battery}`, { model: config.model, ...o });
+    for (const o of observations(p.gradeItems, variants, promoText, t, images[p.model])) series.set(`${o.model}|${o.color}|${o.sim}|${o.grade}|${o.battery}`, o);
   }
-  for (const o of offers) o.image ??= images[o.color] ?? null;
+  for (const o of offers) o.image ??= images[o.model][o.color] ?? null;
   fs.appendFileSync(pricesFile, [...series.values()].map((o) => `${JSON.stringify(o)}\n`).join(''));
   return offers;
 }
@@ -168,7 +172,7 @@ export function startServer() {
       if (path === '/health') return res.end('ok');
       if (path === '/config.json') {
         res.setHeader('content-type', 'application/json');
-        return res.end(JSON.stringify({ model: config.model, storage: config.storage, maxPrice: config.maxPrice, grades: config.grades, intervalMinutes: config.intervalMinutes }));
+        return res.end(JSON.stringify({ models: config.targets.map(({ model, maxPrice }) => ({ model, maxPrice })), storage: config.storage, grades: config.grades, intervalMinutes: config.intervalMinutes }));
       }
       if (path === '/prices.jsonl') {
         res.setHeader('content-type', 'application/x-ndjson; charset=utf-8');
@@ -216,7 +220,8 @@ async function main() {
     args: ['--disable-blink-features=AutomationControlled', '--window-position=-2400,-2400', '--window-size=1280,900', '--disable-dev-shm-usage'],
   });
   const page = context.pages()[0] ?? (await context.newPage());
-  log(`Monitor started: ${config.model} ${config.storage}, grades ${config.grades}, new battery, < ${config.maxPrice} € after promo codes, every ${config.intervalMinutes} min`);
+  const targets = config.targets.map((t) => `${t.model} ${t.maxPrice == null ? '(record only)' : `< ${t.maxPrice} € after promo codes`}`).join(', ');
+  log(`Monitor started: ${targets}; ${config.storage}, grades ${config.grades}, new battery, every ${config.intervalMinutes} min`);
   if (!config.telegram.token) log('TELEGRAM_BOT_TOKEN not set: macOS notifications only');
 
   startServer();
@@ -224,7 +229,9 @@ async function main() {
   let failures = 0;
   while (true) {
     try {
-      if (!variants.size) variants = await discoverVariants(page);
+      if (!variants.size) {
+        for (const target of config.targets) for (const [id, v] of await discoverVariants(page, target)) variants.set(id, v);
+      }
       const offers = await check(page, variants);
       if (failures >= 3) await notify(`✅ El monitor vuelve a funcionar tras ${failures} fallos.`);
       failures = 0;
@@ -233,15 +240,19 @@ async function main() {
         .map((o) => ({ ...o, ...effectivePrice(o.offer, o.text) }))
         .sort((a, b) => a.finalPrice - b.finalPrice);
       if (process.env.DEBUG) priced.forEach((o) => log(o.price, '→', o.finalPrice, o.promo?.code ?? '', o.label));
-      const cheapest = priced[0];
-      log(`${offers.length} offers read. Cheapest with new battery: ${cheapest ? `${cheapest.finalPrice} € (${cheapest.price} €${cheapest.promo ? ` − código ${cheapest.promo.code}` : ''}, ${cheapest.label})` : 'none'}`);
-      for (const o of priced.filter((o) => isMatch(o.offer, o.finalPrice, config))) {
-        if (seen[o.id] <= o.finalPrice) continue;
-        seen[o.id] = o.finalPrice;
-        fs.writeFileSync(seenFile, JSON.stringify(seen, null, 2));
-        const promo = o.promo ? ` (${o.price} € con código ${o.promo.code}; revisa sus condiciones)` : '';
-        log(`MATCH ${o.finalPrice} €${promo} · ${o.label} · ${o.offer.merchant?.company ?? ''} · ${o.url}`);
-        await notify(alertText(o, config), o.url, o.image);
+      log(`${offers.length} offers read.`);
+      for (const target of config.targets) {
+        const mine = priced.filter((o) => o.model === target.model);
+        const cheapest = mine[0];
+        log(`${target.model}: cheapest with new battery: ${cheapest ? `${cheapest.finalPrice} € (${cheapest.price} €${cheapest.promo ? ` − código ${cheapest.promo.code}` : ''}, ${cheapest.label})` : 'none'}`);
+        for (const o of mine.filter((o) => isMatch(o.offer, o.finalPrice, { maxPrice: target.maxPrice, grades: config.grades }))) {
+          if (seen[o.id] <= o.finalPrice) continue;
+          seen[o.id] = o.finalPrice;
+          fs.writeFileSync(seenFile, JSON.stringify(seen, null, 2));
+          const promo = o.promo ? ` (${o.price} € con código ${o.promo.code}; revisa sus condiciones)` : '';
+          log(`MATCH ${o.finalPrice} €${promo} · ${target.model} · ${o.label} · ${o.offer.merchant?.company ?? ''} · ${o.url}`);
+          await notify(alertText(o, { model: target.model, storage: config.storage }), o.url, o.image);
+        }
       }
     } catch (e) {
       failures++;

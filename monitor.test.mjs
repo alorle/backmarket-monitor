@@ -14,6 +14,7 @@ test('rejects wrong grade, no new battery or price at the limit', () => {
   assert.ok(!isMatch(offer(11, 7, '500.00'), 500, criteria));
   assert.ok(!isMatch(offer(10, 0, '500.00'), 500, criteria));
   assert.ok(!isMatch(offer(10, 7, '650.00'), 650, criteria));
+  assert.ok(!isMatch(offer(10, 7, '1.00'), 1, { ...criteria, maxPrice: null }));
 });
 
 test('reads percentage and fixed-amount promo codes and keeps the best one', () => {
@@ -57,7 +58,7 @@ test('alert text lists the deal one field per line', () => {
 
 test('observations label each grade item by its own variant and skip unknown ones', () => {
   const variants = new Map([
-    ['white', { color: 'Titanio blanco', sim: 'eSIM' }],
+    ['white', { model: 'iPhone 16 Pro', color: 'Titanio blanco', sim: 'eSIM' }],
     ['desert', { color: 'Titanio color desierto', sim: 'eSIM' }],
   ]);
   const grades = { Excelente: 10, Prémium: 9, Correcto: 12 };
@@ -70,7 +71,7 @@ test('observations label each grade item by its own variant and skip unknown one
     { 'Titanio blanco': 'https://img/white.jpg' },
   );
   assert.deepEqual(rows, [
-    { t: '2026-12-13T12:00:00.000Z', color: 'Titanio blanco', sim: 'eSIM', grade: 'Excelente', battery: true, price: 799, finalPrice: 759.05, code: 'REGALO5', url: 'https://www.backmarket.es/es-es/p/gb/white?l=10&offerType=7', image: 'https://img/white.jpg' },
+    { t: '2026-12-13T12:00:00.000Z', model: 'iPhone 16 Pro', color: 'Titanio blanco', sim: 'eSIM', grade: 'Excelente', battery: true, price: 799, finalPrice: 759.05, code: 'REGALO5', url: 'https://www.backmarket.es/es-es/p/gb/white?l=10&offerType=7', image: 'https://img/white.jpg' },
     { t: '2026-12-13T12:00:00.000Z', color: 'Titanio color desierto', sim: 'eSIM', grade: 'Prémium', battery: false, price: 735, finalPrice: 698.25, code: 'REGALO5', url: 'https://www.backmarket.es/es-es/p/gb/desert?l=9', image: null },
   ]);
 });

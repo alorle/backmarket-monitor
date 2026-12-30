@@ -8,98 +8,139 @@
     <style>
       .viz-root {
         color-scheme: light;
+        --page: #f4f3f0;
         --surface-1: #ffffff;
-        --surface-2: #f5f5f5;
+        --surface-2: #f4f3f0;
         --text-primary: #191919;
         --text-secondary: #666666;
-        --grid: #e6e6e6;
-        --accent: #257de0;
+        --grid: #e4e2dd;
+        --accent: #191919;
         --on-accent: #ffffff;
-        --good: #008a17;
+        --focus: #257de0;
+        --good: #007a14;
+        --good-bg: #e3f4e6;
+        --shadow: 0 1px 2px rgb(0 0 0 / 0.04), 0 8px 24px rgb(0 0 0 / 0.05);
         --s1: #257de0; --s2: #f47230; --s3: #00b894; --s4: #f2a600;
         --s5: #ee7fac; --s6: #008a17; --s7: #6a4ce2; --s8: #ec4647;
       }
       @media (prefers-color-scheme: dark) {
         .viz-root {
           color-scheme: dark;
-          --surface-1: #191919;
-          --surface-2: #232323;
+          --page: #101010;
+          --surface-1: #1b1b1b;
+          --surface-2: #262626;
           --text-primary: #efefef;
-          --text-secondary: #9c9c9c;
-          --grid: #333333;
-          --accent: #338ced;
-          --on-accent: #ffffff;
-          --good: #0aac23;
+          --text-secondary: #a0a0a0;
+          --grid: #303030;
+          --accent: #efefef;
+          --on-accent: #191919;
+          --focus: #338ced;
+          --good: #3ccf54;
+          --good-bg: #12301a;
+          --shadow: none;
           --s1: #338ced; --s2: #e76624; --s3: #00a888; --s4: #d28e05;
           --s5: #e24d8b; --s6: #0aac23; --s7: #9887ef; --s8: #eb6263;
         }
       }
-      body { margin: 0; font: 15px/1.45 system-ui, sans-serif; }
-      .viz-root { background: var(--surface-1); color: var(--text-primary); min-height: 100vh; padding: 24px 16px 48px; box-sizing: border-box; }
-      main { max-width: 1100px; margin: 0 auto; display: grid; gap: 28px; }
-      h1 { font-size: 22px; margin: 0 0 4px; }
-      h2 { font-size: 17px; margin: 0 0 4px; }
+      body { margin: 0; font: 15px/1.5 -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
+      .viz-root { background: var(--page); color: var(--text-primary); min-height: 100vh; padding: 32px 16px 64px; box-sizing: border-box; }
+      main { max-width: 1080px; margin: 0 auto; display: grid; gap: 20px; }
+      header { display: flex; justify-content: space-between; align-items: baseline; gap: 8px 24px; flex-wrap: wrap; padding: 0 4px; }
+      h1 { font-size: 26px; font-weight: 700; letter-spacing: -0.02em; margin: 0; }
+      h2 { font-size: 17px; font-weight: 650; letter-spacing: -0.01em; margin: 0; }
       .muted { color: var(--text-secondary); }
       .small { font-size: 13px; }
-      a.buy { display: inline-block; background: var(--accent); color: var(--on-accent); text-decoration: none; font-weight: 600; padding: 8px 14px; border-radius: 8px; }
-      a.buy:focus-visible, .seg button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-      .badge { display: inline-block; font-size: 13px; font-weight: 600; padding: 2px 8px; border-radius: 999px; background: var(--surface-1); }
-      .badge.good { color: var(--good); }
-      .hero { display: grid; grid-template-columns: 140px 1fr; gap: 20px; align-items: center; background: var(--surface-2); border-radius: 12px; padding: 20px; }
-      .hero img { width: 140px; height: 140px; object-fit: contain; border-radius: 8px; background: #fff; }
-      .hero .price { font-size: 40px; font-weight: 700; line-height: 1.1; margin: 4px 0; }
-      .hero .row { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-top: 10px; }
-      .seg { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
-      .seg button { font: inherit; font-size: 14px; padding: 7px 12px; border-radius: 999px; border: 1px solid var(--grid); background: var(--surface-1); color: var(--text-primary); cursor: pointer; }
-      .seg button[aria-pressed='true'] { background: var(--text-primary); color: var(--surface-1); border-color: var(--text-primary); }
-      .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 16px; margin-top: 14px; }
-      .card { background: var(--surface-2); border-radius: 12px; padding: 14px; display: grid; gap: 8px; align-content: start; }
-      .card.stale { opacity: 0.6; }
-      .card .top { display: grid; grid-template-columns: 64px 1fr; gap: 12px; align-items: center; }
-      .card img { width: 64px; height: 64px; object-fit: contain; border-radius: 6px; background: #fff; }
-      .card .name { font-weight: 600; }
-      .card .price { font-size: 26px; font-weight: 700; }
-      .swatch { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; vertical-align: baseline; }
+      .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--good); margin-right: 8px; }
+      .dot.off { background: var(--text-secondary); }
+      .panel { background: var(--surface-1); border: 1px solid var(--grid); border-radius: 16px; padding: 20px; box-shadow: var(--shadow); min-width: 0; }
+      .price { font-weight: 700; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; line-height: 1.1; }
+      a.buy { display: inline-block; background: var(--accent); color: var(--on-accent); text-decoration: none; font-weight: 600; font-size: 14px; padding: 8px 16px; border-radius: 999px; text-align: center; }
+      a.buy:hover { opacity: 0.85; }
+      a:focus-visible, button:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+      .badge { display: inline-block; font-size: 13px; font-weight: 600; padding: 3px 10px; border-radius: 999px; background: var(--surface-2); color: var(--text-secondary); }
+      .badge.good { color: var(--good); background: var(--good-bg); }
+      .photo { object-fit: contain; background: #fff; border-radius: 12px; }
+
+      .summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 20px; }
+      .hero { display: grid; grid-template-columns: 112px 1fr; gap: 20px; align-items: center; }
+      .hero .photo { width: 112px; height: 132px; }
+      .hero .eyebrow { font-size: 13px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-secondary); }
+      .hero .price { font-size: 40px; margin: 2px 0 4px; }
+      .hero .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-top: 12px; }
+
+      .tabs { display: inline-flex; background: var(--surface-1); border: 1px solid var(--grid); border-radius: 999px; padding: 4px; gap: 4px; justify-self: start; margin-top: 12px; }
+      .tabs button { font: inherit; font-weight: 600; padding: 8px 20px; border-radius: 999px; border: 0; background: none; color: var(--text-secondary); cursor: pointer; }
+      .tabs button[aria-pressed='true'] { background: var(--accent); color: var(--on-accent); }
+      .seg { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
+      .seg button { font: inherit; font-size: 13px; padding: 5px 12px; border-radius: 999px; border: 1px solid var(--grid); background: none; color: var(--text-secondary); cursor: pointer; }
+      .seg button[aria-pressed='true'] { background: var(--surface-2); color: var(--text-primary); border-color: var(--text-secondary); font-weight: 600; }
+      .head { display: flex; justify-content: space-between; align-items: baseline; gap: 4px 16px; flex-wrap: wrap; }
+      .head .seg { margin-top: 0; }
+
+      .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; margin-top: 16px; }
+      .card { border: 1px solid var(--grid); border-radius: 12px; padding: 14px; display: grid; gap: 10px; align-content: start; }
+      .card.stale { opacity: 0.55; }
+      .card .top { display: grid; grid-template-columns: 48px 1fr; gap: 12px; align-items: center; }
+      .card .photo { width: 48px; height: 56px; border-radius: 8px; }
+      .card .name { font-weight: 600; line-height: 1.3; }
+      .card .price { font-size: 26px; }
+      .down { color: var(--good); font-weight: 600; }
+      .swatch { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; }
       .spark { width: 100%; height: 36px; display: block; }
-      .chart { position: relative; height: 380px; margin-top: 12px; }
-      table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; margin-top: 10px; }
-      th, td { text-align: left; padding: 8px; border-bottom: 1px solid var(--grid); }
-      th { color: var(--text-secondary); font-weight: 500; font-size: 13px; }
+      .chart { position: relative; height: 360px; margin-top: 16px; }
+      .scroll { overflow-x: auto; }
+      table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; margin-top: 8px; }
+      th, td { text-align: left; padding: 10px 8px; border-bottom: 1px solid var(--grid); white-space: nowrap; }
+      tr:last-child td { border-bottom: 0; }
+      th { color: var(--text-secondary); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.05em; }
       td.num, th.num { text-align: right; }
-      @media (max-width: 560px) { .hero { grid-template-columns: 1fr; } .hero img { width: 100%; height: 180px; } .hide-sm { display: none; } th, td { padding: 8px 4px; } }
+      td a { color: inherit; font-weight: 600; }
+      @media (max-width: 560px) {
+        .viz-root { padding: 20px 12px 48px; }
+        .panel { padding: 16px; }
+        .hero { grid-template-columns: 80px 1fr; gap: 14px; }
+        .hero .photo { width: 80px; height: 96px; }
+        .hero .price { font-size: 32px; }
+        .tabs { justify-self: stretch; } .tabs button { flex: 1; padding: 8px; }
+        .hide-sm { display: none; }
+      }
     </style>
   </head>
   <body>
     <div class="viz-root">
       <main>
         <header>
-          <h1 id="title">Back Market monitor</h1>
-          <div class="muted" id="status">Cargando…</div>
+          <h1>Back Market monitor</h1>
+          <div class="muted small" id="status">Cargando…</div>
         </header>
 
-        <section class="hero" id="hero" aria-live="polite"></section>
+        <section class="summary" id="summary" aria-live="polite"></section>
 
-        <section>
+        <div class="tabs" id="models" role="group" aria-label="Modelo"></div>
+
+        <section class="panel">
           <h2>Precios ahora</h2>
-          <div class="muted small">Elige estado y batería. Las tarjetas, la gráfica y la tabla muestran ese estado.</div>
           <div class="seg" id="states" role="group" aria-label="Estado y batería"></div>
           <div class="cards" id="cards"></div>
         </section>
 
-        <section>
-          <h2>Evolución del precio final</h2>
-          <div class="muted small">Precio con el mejor código promocional. La línea discontinua es el objetivo.</div>
-          <div class="seg" id="ranges" role="group" aria-label="Periodo"></div>
+        <section class="panel">
+          <div class="head">
+            <h2>Evolución del precio final</h2>
+            <div class="seg" id="ranges" role="group" aria-label="Periodo"></div>
+          </div>
+          <div class="muted small" id="chartNote"></div>
           <div class="chart"><canvas id="chart" role="img" aria-label="Evolución del precio por combinación"></canvas></div>
         </section>
 
-        <section>
+        <section class="panel">
           <h2>Mínimo por día</h2>
-          <div class="muted small">El precio más bajo de cada día para el estado elegido.</div>
-          <table>
-            <thead><tr><th>Día</th><th class="num">Mínimo</th><th class="num hide-sm">Medio</th><th>Más barato</th><th></th></tr></thead>
-            <tbody id="daily"></tbody>
-          </table>
+          <div class="scroll">
+            <table>
+              <thead><tr><th>Día</th><th class="num">Mínimo</th><th class="num hide-sm">Medio</th><th>Más barato</th><th></th></tr></thead>
+              <tbody id="daily"></tbody>
+            </table>
+          </div>
         </section>
       </main>
     </div>
@@ -118,34 +159,44 @@
       const stateLabel = (k) => { const [g, b] = k.split('|'); return `${g} · ${b === 'true' ? 'batería nueva' : 'batería original'}`; };
       const combo = (r) => `${r.color} · ${r.sim}`;
 
-      let cfg, rows = [], combos = [], images = {}, lastCheck, state, range = '30', chart;
+      let cfg, all = [], rows = [], combos = [], images = {}, lastCheck, model, state, range = '30', chart;
 
-      const isTarget = (r) => r.battery && cfg.grades.map((g) => GRADE_NAMES[g]).includes(r.grade);
-      const color = (c) => css(`--s${combos.indexOf(c) + 1}`);
+      const targetGrades = () => cfg.grades.map((g) => GRADE_NAMES[g]);
+      const isTarget = (r) => r.battery && targetGrades().includes(r.grade);
+      const maxPrice = () => cfg.models.find((m) => m.model === model).maxPrice;
+      const color = (c) => css(`--s${(combos.indexOf(c) % 8) + 1}`);
       const priceLine = (r) => (r.code ? `${eur(r.price)} − código ${esc(r.code)}` : 'sin código promocional');
+      const photo = (r, alt) => { const src = images[`${r.model}|${r.color}`]; return src ? `<img class="photo" src="${esc(src)}" alt="${esc(alt)}">` : '<div></div>'; };
 
       async function load() {
         cfg = await (await fetch('config.json')).json();
         const text = await (await fetch('prices.jsonl')).text();
-        rows = text.split('\n').filter(Boolean).map((l) => JSON.parse(l)).filter((r) => r.model === cfg.model);
-        // Color follows the entity: slots come from the full combination list, never from a filtered one.
+        const known = cfg.models.map((m) => m.model);
+        all = text.split('\n').filter(Boolean).map((l) => JSON.parse(l)).filter((r) => known.includes(r.model));
+        for (const r of all) if (r.image) images[`${r.model}|${r.color}`] = r.image;
+        lastCheck = all.at(-1)?.t;
+        // More than three intervals without a reading means the checks are failing or backing off.
+        const fresh = lastCheck && Date.now() - Date.parse(lastCheck) < cfg.intervalMinutes * 3 * 60000;
+        document.getElementById('status').innerHTML = lastCheck
+          ? `<span class="dot ${fresh ? '' : 'off'}"></span>Última comprobación ${ago(lastCheck)} · cada ${cfg.intervalMinutes} min`
+          : '<span class="dot off"></span>Todavía no hay datos: la primera comprobación tarda unos minutos';
+        renderSummary();
+        pickModel(known[0]);
+        renderButtons('models', known.map((m) => [m, m]), () => model, pickModel);
+        renderButtons('ranges', RANGES, () => range, (k) => { range = k; render(); });
+      }
+
+      function pickModel(m) {
+        model = m;
+        rows = all.filter((r) => r.model === model);
+        // Color follows the entity: slots come from the model's full combination list, never from a filtered one.
         combos = [...new Set(rows.map(combo))].sort();
-        for (const r of rows) if (r.image) images[r.color] = r.image;
-        lastCheck = rows.at(-1)?.t;
-        document.title = `${cfg.model} ${cfg.storage} · Back Market`;
-        document.getElementById('title').textContent = `${cfg.model} ${cfg.storage} en Back Market`;
-        const targetText = `Objetivo: ${cfg.grades.map((g) => GRADE_NAMES[g]).join(' o ')} con batería nueva por menos de ${eur(cfg.maxPrice)}.`;
-        document.getElementById('status').textContent = lastCheck
-          ? `${targetText} Última comprobación ${ago(lastCheck)}; se comprueba cada ${cfg.intervalMinutes} min.`
-          : `${targetText} Todavía no hay datos: la primera comprobación tarda unos minutos.`;
         const states = [...new Set(rows.map(stateKey))].sort((a, b) => {
           const [ga, ba] = a.split('|'), [gb, bb] = b.split('|');
           return (bb === 'true') - (ba === 'true') || GRADE_ORDER.indexOf(ga) - GRADE_ORDER.indexOf(gb);
         });
-        state = states.find((k) => k === `${GRADE_NAMES[cfg.grades[0]]}|true`) ?? states[0];
-        renderButtons('states', states.map((k) => [k, stateLabel(k) + (isTarget({ grade: k.split('|')[0], battery: k.endsWith('true') }) ? ' 🎯' : '')]), () => state, (k) => { state = k; render(); });
-        renderButtons('ranges', RANGES, () => range, (k) => { range = k; render(); });
-        renderHero();
+        state = states.find((k) => k === `${targetGrades()[0]}|true`) ?? states[0];
+        renderButtons('states', states.map((k) => [k, stateLabel(k)]), () => state, (k) => { state = k; render(); });
         render();
       }
 
@@ -158,23 +209,31 @@
         draw();
       }
 
-      function renderHero() {
-        const el = document.getElementById('hero');
-        const best = rows.filter((r) => r.t === lastCheck && isTarget(r)).sort((a, b) => a.finalPrice - b.finalPrice)[0];
-        if (!best) { el.innerHTML = '<div></div><div class="muted">Ninguna oferta del objetivo en la última comprobación.</div>'; return; }
-        const gap = best.finalPrice - cfg.maxPrice;
-        el.innerHTML = `
-          ${images[best.color] ? `<img src="${esc(images[best.color])}" alt="${esc(cfg.model)} en ${esc(best.color)}">` : '<div></div>'}
-          <div>
-            <div class="muted small">Mejor oferta del objetivo ahora</div>
-            <div class="price">${eur(best.finalPrice)}</div>
-            <div>${esc(best.grade)} · batería nueva · ${esc(best.color)} · ${esc(best.sim)}</div>
-            <div class="muted small">${priceLine(best)}</div>
-            <div class="row">
-              <span class="badge ${gap < 0 ? 'good' : ''}">${gap < 0 ? `✓ ${eur(-gap)} por debajo del objetivo` : `Faltan ${eur(gap)} para el objetivo`}</span>
-              <a class="buy" href="${esc(best.url)}" target="_blank" rel="noopener">Comprar en Back Market</a>
-            </div>
-          </div>`;
+      function renderSummary() {
+        document.getElementById('summary').innerHTML = cfg.models.map((m) => {
+          const target = all.filter((r) => r.model === m.model && isTarget(r));
+          const best = target.filter((r) => r.t === lastCheck).sort((a, b) => a.finalPrice - b.finalPrice)[0];
+          const eyebrow = `<div class="eyebrow">${esc(m.model)} · ${esc(cfg.storage)}</div>`;
+          const goal = `${targetGrades().join(' o ')} · batería nueva`;
+          if (!best) return `<article class="panel">${eyebrow}<div class="muted">${goal}</div><div class="muted" style="margin-top:12px">Sin ofertas en la última comprobación.</div></article>`;
+          const low = target.reduce((a, b) => (b.finalPrice < a.finalPrice ? b : a));
+          const gap = m.maxPrice == null ? null : best.finalPrice - m.maxPrice;
+          const badge = gap == null
+            ? '<span class="badge">Solo seguimiento</span>'
+            : `<span class="badge ${gap < 0 ? 'good' : ''}">${gap < 0 ? `✓ ${eur(-gap)} por debajo de ${eur(m.maxPrice)}` : `Faltan ${eur(gap)} para ${eur(m.maxPrice)}`}</span>`;
+          return `
+            <article class="panel hero">
+              ${photo(best, `${m.model} en ${best.color}`)}
+              <div>
+                ${eyebrow}
+                <div class="price">${eur(best.finalPrice)}</div>
+                <div>${esc(best.color)} · ${esc(best.sim)}</div>
+                <div class="muted small">${goal} · ${priceLine(best)}</div>
+                <div class="muted small">Mínimo registrado: ${eur(low.finalPrice)} el ${day(low.t)}</div>
+                <div class="row">${badge}<a class="buy" href="${esc(best.url)}" target="_blank" rel="noopener">Comprar</a></div>
+              </div>
+            </article>`;
+        }).join('');
       }
 
       function sparkline(points, stroke) {
@@ -190,6 +249,7 @@
         const since = Number(range) ? Date.now() - Number(range) * 864e5 : 0;
         const data = rows.filter((r) => stateKey(r) === state);
         const inRange = data.filter((r) => Date.parse(r.t) >= since);
+        const goal = isTarget({ grade: state.split('|')[0], battery: state.endsWith('true') }) ? maxPrice() : null;
 
         const latest = new Map();
         for (const r of data) latest.set(combo(r), r);
@@ -200,32 +260,33 @@
             const series = data.filter((x) => combo(x) === combo(r));
             const dayAgo = series.find((x) => Date.parse(x.t) >= Date.parse(r.t) - 864e5);
             const delta = dayAgo && dayAgo !== r ? r.finalPrice - dayAgo.finalPrice : 0;
-            const trend = !dayAgo || dayAgo === r ? '' : delta === 0 ? 'sin cambios en 24 h' : `${delta < 0 ? '▼' : '▲'} ${eur(Math.abs(delta))} en 24 h`;
+            const trend = !dayAgo || dayAgo === r ? '' : delta === 0 ? 'Sin cambios en 24 h' : `<span class="${delta < 0 ? 'down' : ''}">${delta < 0 ? '▼' : '▲'} ${eur(Math.abs(delta))}</span> en 24 h`;
             return `
               <article class="card ${live ? '' : 'stale'}">
                 <div class="top">
-                  ${images[r.color] ? `<img src="${esc(images[r.color])}" alt="${esc(r.color)}">` : '<div></div>'}
+                  ${photo(r, r.color)}
                   <div><div class="name"><span class="swatch" style="background:${color(combo(r))}"></span>${esc(r.color)}</div><div class="muted small">${esc(r.sim)}</div></div>
                 </div>
                 <div><div class="price">${eur(r.finalPrice)}</div><div class="muted small">${priceLine(r)}</div></div>
-                <div class="small">${live ? trend || '&nbsp;' : `Sin oferta ahora · último precio el ${day(r.t)}`}</div>
+                <div class="small muted">${live ? trend || '&nbsp;' : `Sin oferta ahora · último precio el ${day(r.t)}`}</div>
                 ${sparkline(series.filter((x) => Date.parse(x.t) >= Date.now() - 7 * 864e5).map((x) => ({ x: Date.parse(x.t), y: x.finalPrice })), color(combo(r)))}
                 ${live ? `<a class="buy" href="${esc(r.url)}" target="_blank" rel="noopener">Comprar</a>` : ''}
               </article>`;
           })
-          .join('') || '<div class="muted">No hay datos de este estado.</div>';
+          .join('') || '<div class="muted">Todavía no hay datos de este modelo.</div>';
 
+        document.getElementById('chartNote').textContent = `Precio con el mejor código promocional.${goal == null ? '' : ` La línea discontinua es el objetivo de ${eur(goal)}.`}`;
         const series = [...new Set(inRange.map(combo))].sort();
         const xs = inRange.map((r) => Date.parse(r.t));
         const datasets = series.map((c) => ({
           label: c,
           data: inRange.filter((r) => combo(r) === c).map((r) => ({ x: Date.parse(r.t), y: r.finalPrice, r })),
           borderColor: color(c), backgroundColor: color(c), borderWidth: 2, pointRadius: 0, pointHoverRadius: 5,
-          pointHoverBorderColor: css('--surface-1'), pointHoverBorderWidth: 2,
+          pointHoverBorderColor: css('--surface-1'), pointHoverBorderWidth: 2, stepped: 'before',
         }));
-        if (xs.length) {
+        if (xs.length && goal != null) {
           datasets.push({
-            label: 'objetivo', data: [{ x: Math.min(...xs), y: cfg.maxPrice }, { x: Math.max(...xs), y: cfg.maxPrice }],
+            label: 'objetivo', data: [{ x: Math.min(...xs), y: goal }, { x: Math.max(...xs), y: goal }],
             borderColor: css('--text-secondary'), borderDash: [6, 4], borderWidth: 1, pointRadius: 0, pointHoverRadius: 0,
           });
         }
@@ -241,9 +302,9 @@
               y: { grid: { color: css('--grid') }, border: { display: false }, ticks: { color: css('--text-secondary'), callback: (v) => eur(v) } },
             },
             plugins: {
-              legend: { position: 'top', align: 'start', labels: { color: css('--text-primary'), boxWidth: 10, boxHeight: 10, filter: (i) => i.text !== 'objetivo' } },
+              legend: { position: 'top', align: 'start', labels: { color: css('--text-primary'), usePointStyle: true, pointStyle: 'circle', boxWidth: 8, boxHeight: 8, padding: 16, filter: (i) => i.text !== 'objetivo' } },
               tooltip: {
-                filter: (i) => i.raw.r, itemSort: (a, b) => a.raw.y - b.raw.y,
+                filter: (i) => i.raw.r, itemSort: (a, b) => a.raw.y - b.raw.y, usePointStyle: true, padding: 10,
                 callbacks: {
                   title: (items) => time(items[0].raw.x),
                   label: (i) => `${i.dataset.label}: ${eur(i.raw.y)}${i.raw.r.code ? ` (${eur(i.raw.r.price)} − ${i.raw.r.code})` : ''}`,
@@ -267,7 +328,7 @@
             const link = now?.t === lastCheck ? `<a href="${esc(now.url)}" target="_blank" rel="noopener">Comprar</a>` : '';
             return `<tr><td>${day(`${d}T12:00`)}</td><td class="num">${eur(min.finalPrice)}</td><td class="num hide-sm">${eur(avg)}</td><td><span class="swatch" style="background:${color(combo(min))}"></span>${esc(combo(min))}</td><td>${link}</td></tr>`;
           })
-          .join('');
+          .join('') || '<tr><td colspan="5" class="muted">Sin datos en este periodo.</td></tr>';
       }
 
       matchMedia('(prefers-color-scheme: dark)').addEventListener('change', render);
